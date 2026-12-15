@@ -78,7 +78,6 @@ import com.jpmigaku.app.presentation.viewmodel.QuizMode
 import com.jpmigaku.app.presentation.viewmodel.StudyArea
 import com.jpmigaku.app.presentation.viewmodel.StatisticsTopic
 import com.jpmigaku.app.domain.model.TopicStatisticsSummary
-import com.jpmigaku.app.domain.util.toRomaji
 
 private val JPMigakuColorScheme = lightColorScheme(
     primary = Color.Red,
@@ -1711,7 +1710,15 @@ private fun QuizContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiS
         uiState.quizMode.usesSelectionOptions() -> {
             uiState.quizOptions.forEach { option ->
                 RedButton(onClick = { viewModel.onQuizOptionSelected(option) }) {
-                    Text(option.quizOptionDisplay(uiState))
+                    Text(
+                        formatQuizOption(
+                            option = option,
+                            quizMode = uiState.quizMode,
+                            entries = uiState.vocabularies,
+                            showKana = uiState.showKanaInVocabulary,
+                            showRomaji = uiState.showRomaji
+                        )
+                    )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
             }
@@ -1740,26 +1747,6 @@ private fun QuizContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiS
 
     Spacer(modifier = Modifier.height(8.dp))
     uiState.quizFeedback?.let { Text(it) }
-}
-
-private fun VocabularyEntry.japaneseQuizDisplay(
-    showKana: Boolean,
-    showRomaji: Boolean
-): String = buildString {
-    append(japanese)
-    if (kind == "KANJI" && reading.isNotBlank()) {
-        append("\n")
-        append(reading)
-    } else if (showKana && reading.isNotBlank()) {
-        append("\nFurigana: ")
-        append(reading)
-    }
-
-    val displayedRomaji = romaji.ifBlank { reading.toRomaji() }
-    if (showRomaji && displayedRomaji.isNotBlank()) {
-        append("\nRomaji: ")
-        append(displayedRomaji)
-    }
 }
 
 private fun buildQuizCardText(
@@ -1939,22 +1926,6 @@ private fun AnnotatedString.Builder.appendQuizMeaning(entry: VocabularyEntry) {
         append("\n")
         append(entry.meaningEs)
     }
-}
-
-private fun String.quizOptionDisplay(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiState): String {
-    if (uiState.quizMode !in setOf(
-            QuizMode.SPANISH_TO_JAPANESE_SELECTION,
-            QuizMode.SPANISH_TO_KANJI_SELECTION
-        )
-    ) {
-        return this
-    }
-
-    val entry = uiState.vocabularies.firstOrNull { it.japanese == this } ?: return this
-    return entry.japaneseQuizDisplay(
-        showKana = uiState.showKanaInVocabulary,
-        showRomaji = uiState.showRomaji
-    )
 }
 
 private fun QuizMode.usesSelectionOptions(): Boolean = when (this) {

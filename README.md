@@ -11,35 +11,38 @@ busca:
 - Evitar que los conceptos se olviden por falta de uso.
 - Poder organizar el conocimiento en decks para facilitar el estudio.
 
-El proyecto se encuentra actualmente en fase experimental (`0.3.5`). La
+El proyecto se encuentra actualmente en fase experimental (`0.3.5 (beta)`). La
 implementación del repositorio es la fuente de verdad; las APIs, pantallas y
 algoritmos pueden cambiar durante el desarrollo.
 
 ## Estado y alcance
 
-La aplicación está diseñada para incorporar distintos campos de aprendizaje
-de forma progresiva. El modelo no queda limitado a un tipo concreto de
-contenido: en el futuro podrá incluir, entre otros, conjugaciones, gramática
-y nuevas clases de información lingüística.
-
-La funcionalidad de repaso disponible se organiza alrededor de un modo de
-estudio con tarjetas, programación de revisiones y sesiones configurables.
-Los detalles de los ejercicios y de los tipos de contenido se mantienen
-deliberadamente fuera de esta descripción mientras la aplicación evoluciona.
+La implementación del código es la fuente de verdad. Los documentos de
+arquitectura contienen tanto contratos vigentes como pseudocódigo histórico;
+cada documento debe indicar qué está implementado y qué sigue siendo una
+propuesta.
 
 ## Características actuales
 
 - Búsqueda local en los datos lingüísticos incluidos.
-- Preferencia por significados en español, con fallback a inglés cuando no
-  hay información en español.
+- Interfaz actualmente en español. La localización a otros idiomas está en
+  estudio y aún no está implementada.
+- Glosas de diccionario en español con fallback actual a inglés. Para futuros
+  idiomas, la política propuesta es usar siempre inglés cuando falte la glosa
+  del idioma seleccionado.
 - Tarjetas personales y organización local en decks.
-- Modo de estudio para repasar tarjetas.
+- Quizzes de vocabulario, kanji, conjugación y números, además de modos de
+  estudio sin evaluación donde están disponibles.
 - Programación y priorización de revisiones pendientes.
+- Estadísticas por vocabulario, kanji, conjugación y números.
 - Datos lingüísticos integrados para utilizar la aplicación sin conexión.
+- En las opciones «Significado a JP» y «Significado a Kanji», el tipo de la
+  ficha determina qué furigana/romaji o lecturas de kanji se muestran; una
+  palabra formada por un kanji no mezcla las dos fuentes.
 
 ## Requisitos
 
-- Android Studio con un Android SDK que proporcione API 35.
+- Android Studio con un Android SDK que proporcione API 34 (`compileSdk = 34`).
 - Se recomienda JDK 21 con la configuración actual de Gradle y Kotlin.
 - Android 12L/API 32 o superior en el dispositivo (`minSdk = 32`).
 
@@ -78,8 +81,9 @@ gradle/          Wrapper de Gradle
 
 La aplicación almacena localmente las tarjetas y el estado de las revisiones
 mediante Room. Los datos lingüísticos se importan a un catálogo local durante
-el primer uso. No se necesita ningún servicio externo para ejecutar la
-aplicación.
+el primer uso. No se necesita ningún servicio externo para las funciones
+actuales. La descarga de packs de glosas para otros idiomas es una propuesta
+de arquitectura, no una función disponible.
 
 ## Fuentes de datos y atribución
 
