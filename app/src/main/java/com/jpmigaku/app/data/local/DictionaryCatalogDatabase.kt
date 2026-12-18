@@ -9,7 +9,7 @@ import com.jpmigaku.app.data.local.entity.DictionaryVocabularyEntity
 
 @Database(
     entities = [DictionaryVocabularyEntity::class, DictionaryKanjiEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class DictionaryCatalogDatabase : RoomDatabase() {

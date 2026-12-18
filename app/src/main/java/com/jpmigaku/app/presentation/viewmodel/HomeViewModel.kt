@@ -1,6 +1,7 @@
 package com.jpmigaku.app.presentation.viewmodel
 
 import android.content.Context
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jpmigaku.app.data.local.DictionaryAssetImporter
@@ -22,6 +23,9 @@ import com.jpmigaku.app.domain.model.TopicStatisticsSummary
 import com.jpmigaku.app.domain.model.ConjugationFormOption
 import com.jpmigaku.app.domain.model.ConjugationQuizQuestion
 import com.jpmigaku.app.domain.model.VocabularyEntry
+import com.jpmigaku.app.presentation.locale.AppLanguage
+import androidx.core.os.LocaleListCompat
+import com.jpmigaku.app.R
 import com.jpmigaku.app.domain.usecase.CreateDeckUseCase
 import com.jpmigaku.app.domain.usecase.CreateVocabularyUseCase
 import com.jpmigaku.app.domain.usecase.ReviewVocabularyUseCase
@@ -97,15 +101,40 @@ class HomeViewModel @Inject constructor(
     private val conjugationRepository: ConjugationRepository,
     private val numberQuizStatsRepository: NumberQuizStatsRepository
 ) : ViewModel() {
+    private val appContext = context.applicationContext
     private val preferences = context.getSharedPreferences("jpmigaku_settings", Context.MODE_PRIVATE)
-    private val _uiState = MutableStateFlow(HomeUiState())
+    private val _uiState = MutableStateFlow(
+        HomeUiState(
+            appLanguage = AppCompatDelegate.getApplicationLocales()
+                .toLanguageTags()
+                .takeIf(String::isNotBlank)
+                ?.let(AppLanguage::fromLanguageTag)
+                ?: AppLanguage.SPANISH
+        )
+    )
     val uiState = _uiState.asStateFlow()
     private var dictionarySearchJob: Job? = null
     private var kanjiSearchJob: Job? = null
     private var dictionaryImportJob: Job? = null
 
     init {
-        viewModelScope.launch { refreshState() }
+        viewModelScope.launch {
+            try {
+                dictionaryAssetImporter.backfillSavedCardTranslationsIfNeeded()
+                refreshState()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(
+                        feedback = appContext.getString(
+                            R.string.feedback_language_update_error,
+                            error.message.orEmpty()
+                        )
+                    )
+                }
+            }
+        }
     }
 
     fun onAddVocabularyClicked() {
@@ -165,7 +194,9 @@ class HomeViewModel @Inject constructor(
             refreshState()
             if (area == StudyArea.CONJUGATION) {
                 conjugationAssetImporter.importIfNeeded()
-                val forms = conjugationRepository.getSelectionForms()
+                val forms = conjugationRepository.getSelectionForms(
+                    _uiState.value.appLanguage.languageTag
+                )
                 _uiState.update { state ->
                     state.copy(
                         conjugationForms = forms,
@@ -190,7 +221,9 @@ class HomeViewModel @Inject constructor(
         _uiState.update { it.copy(screen = HomeScreen.ConjugationSelection, feedback = null) }
         viewModelScope.launch {
             conjugationAssetImporter.importIfNeeded()
-            val forms = conjugationRepository.getSelectionForms()
+            val forms = conjugationRepository.getSelectionForms(
+                _uiState.value.appLanguage.languageTag
+            )
             _uiState.update { state ->
                 state.copy(
                     conjugationForms = forms,
@@ -352,7 +385,11 @@ class HomeViewModel @Inject constructor(
             val candidates = vocabularyRepository.getByDeck(deckId)
                 .filter { it.kind == VOCABULARY_KIND && it.sourceProvider.equals(JMDICT_PROVIDER, true) }
             val questions = candidates.mapNotNull {
-                conjugationRepository.createStudyQuestion(it, state.selectedConjugationFormKeys)
+                conjugationRepository.createStudyQuestion(
+                    it,
+                    state.selectedConjugationFormKeys,
+                    state.appLanguage.languageTag
+                )
             }
             val queue = buildConjugationQueue(questions, state.quizQuestionCount)
             val next = queue.firstOrNull()
@@ -542,7 +579,10 @@ class HomeViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         screen = HomeScreen.Statistics,
-                        feedback = "No se pudieron cargar las estadísticas: ${error.message}"
+                        feedback = appContext.getString(
+                            R.string.feedback_statistics_load_error,
+                            error.message.orEmpty()
+                        )
                     )
                 }
             }
@@ -568,6 +608,15 @@ class HomeViewModel @Inject constructor(
 
     fun onSettingsClicked() {
         _uiState.update { it.copy(screen = HomeScreen.Settings, feedback = null) }
+    }
+
+    fun onAppLanguageChanged(language: AppLanguage) {
+        if (_uiState.value.appLanguage == language) return
+        AppCompatDelegate.setApplicationLocales(
+            LocaleListCompat.forLanguageTags(language.languageTag)
+        )
+        _uiState.update { it.copy(appLanguage = language) }
+        viewModelScope.launch { refreshAfterLanguageChange(language) }
     }
 
     fun onShowRomajiChanged(value: Boolean) {
@@ -623,11 +672,13 @@ class HomeViewModel @Inject constructor(
                         screen = HomeScreen.Decks,
                         managedDeckId = null,
                         managedDeckEntries = emptyList(),
-                        feedback = "Deck eliminado"
+                        feedback = appContext.getString(R.string.feedback_deck_deleted)
                     )
                 }
             } else {
-                _uiState.update { it.copy(feedback = "Solo se pueden eliminar decks vacíos") }
+                _uiState.update {
+                    it.copy(feedback = appContext.getString(R.string.feedback_deck_empty_delete_error))
+                }
             }
         }
     }
@@ -670,7 +721,9 @@ class HomeViewModel @Inject constructor(
                 state.decks.any { it.id == deckId && it.kind == entry.kind }
         }
         if (deckIdsToAdd.isEmpty()) {
-            _uiState.update { it.copy(feedback = "Selecciona al menos un deck nuevo") }
+            _uiState.update {
+                it.copy(feedback = appContext.getString(R.string.feedback_choose_new_deck))
+            }
             return
         }
 
@@ -685,7 +738,7 @@ class HomeViewModel @Inject constructor(
                         managedEntryDeckIds = current.managedEntryDeckIds + deckIdsToAdd,
                         selectedDeckIds = emptySet(),
                         newDeckName = "",
-                        feedback = "Tarjeta añadida a los decks seleccionados"
+                        feedback = appContext.getString(R.string.feedback_card_added_to_decks)
                     )
                 }
             }
@@ -748,7 +801,7 @@ class HomeViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     conjugationDeckIds = emptySet(),
-                    conjugationDeckWarning = "Selecciona al menos una forma"
+                    conjugationDeckWarning = appContext.getString(R.string.feedback_choose_conjugation_form)
                 )
             }
             return
@@ -775,7 +828,7 @@ class HomeViewModel @Inject constructor(
             it.copy(
                 conjugationDeckIds = eligibleDeckIds,
                 conjugationDeckWarning = if (eligibleDeckIds.isEmpty()) {
-                    "No hay decks con verbos o adjetivos compatibles"
+                    appContext.getString(R.string.feedback_no_compatible_conjugation_decks)
                 } else {
                     null
                 },
@@ -814,9 +867,10 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun loadTopicStatistics(): Map<StatisticsTopic, TopicStatisticsSummary> {
-        val vocabularyRecords = vocabularyRepository.getReviewStatistics(VOCABULARY_KIND)
-        val kanjiRecords = vocabularyRepository.getReviewStatistics(KANJI_KIND)
-        val conjugationRecords = conjugationRepository.getReviewStatistics()
+        val languageTag = _uiState.value.appLanguage.languageTag
+        val vocabularyRecords = vocabularyRepository.getReviewStatistics(VOCABULARY_KIND, languageTag)
+        val kanjiRecords = vocabularyRepository.getReviewStatistics(KANJI_KIND, languageTag)
+        val conjugationRecords = conjugationRepository.getReviewStatistics(languageTag)
         val numbers = _uiState.value.numberQuizStats
         return mapOf(
             StatisticsTopic.VOCABULARY to StudyStatisticsCalculator.summarize(
@@ -840,6 +894,36 @@ class HomeViewModel @Inject constructor(
         )
     }
 
+    private suspend fun refreshAfterLanguageChange(language: AppLanguage) {
+        try {
+            dictionaryAssetImporter.backfillSavedCardTranslationsIfNeeded()
+            refreshState()
+            val current = _uiState.value
+            if (current.conjugationForms.isNotEmpty()) {
+                conjugationAssetImporter.importIfNeeded()
+                val forms = conjugationRepository.getSelectionForms(language.languageTag)
+                _uiState.update { it.copy(conjugationForms = forms) }
+            }
+            if (current.screen == HomeScreen.Statistics ||
+                current.screen == HomeScreen.StatisticsDetail
+            ) {
+                val topicStatistics = loadTopicStatistics()
+                _uiState.update { it.copy(topicStatistics = topicStatistics) }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            _uiState.update {
+                it.copy(
+                    feedback = appContext.getString(
+                        R.string.feedback_language_update_error,
+                        error.message.orEmpty()
+                    )
+                )
+            }
+        }
+    }
+
     fun onSearchQueryChanged(value: String) {
         _uiState.update { it.copy(searchQuery = value) }
     }
@@ -848,7 +932,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             val query = _uiState.value.searchQuery.trim()
             if (query.isBlank()) {
-                _uiState.update { it.copy(feedback = "Escribe algo para buscar") }
+                _uiState.update { it.copy(feedback = appContext.getString(R.string.feedback_enter_search)) }
                 return@launch
             }
             val results = searchVocabularyUseCase(query, limit = 20)
@@ -889,7 +973,12 @@ class HomeViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 _uiState.update {
-                    it.copy(feedback = "No se pudo buscar vocabulario: ${error.message}")
+                    it.copy(
+                        feedback = appContext.getString(
+                            R.string.feedback_vocabulary_search_error,
+                            error.message.orEmpty()
+                        )
+                    )
                 }
             }
         }
@@ -898,7 +987,7 @@ class HomeViewModel @Inject constructor(
     fun onClipboardSearchLoaded(text: String?) {
         val normalized = text?.trim().orEmpty()
         if (normalized.isBlank()) {
-            _uiState.update { it.copy(feedback = "El portapapeles está vacío") }
+            _uiState.update { it.copy(feedback = appContext.getString(R.string.feedback_clipboard_empty)) }
             return
         }
         onDictionaryQueryChanged(normalized)
@@ -942,7 +1031,12 @@ class HomeViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 _uiState.update {
-                    it.copy(feedback = "No se pudo buscar kanji: ${error.message}")
+                    it.copy(
+                        feedback = appContext.getString(
+                            R.string.feedback_kanji_search_error,
+                            error.message.orEmpty()
+                        )
+                    )
                 }
             }
         }
@@ -968,14 +1062,15 @@ class HomeViewModel @Inject constructor(
             createVocabularyUseCase(
                 japanese = entry.character,
                 reading = entry.kanjiReadings(),
-                meaningEs = entry.meaning,
+                meaningEs = entry.meaningsByLocale["es"].orEmpty(),
                 deckIds = compatibleDeckIds(current, KANJI_KIND),
                 kind = "KANJI",
                 sourceProvider = "kanjidic2",
                 sourceKey = entry.character,
                 sourceVersion = "3.6.2",
                 jlptLevel = current.addJlptLevel,
-                sourceSnapshot = "${entry.character}|${entry.onyomi}|${entry.kunyomi}|${entry.meaning}"
+                sourceSnapshot = "${entry.character}|${entry.onyomi}|${entry.kunyomi}|${entry.meaning}",
+                meaningEn = entry.meaningsByLocale["en"]
             )
             refreshState()
             _uiState.update {
@@ -984,7 +1079,7 @@ class HomeViewModel @Inject constructor(
                     kanjiQuery = "",
                     kanjiResults = emptyList(),
                     addJlptLevel = "",
-                    feedback = "Kanji añadido: ${entry.character}"
+                    feedback = appContext.getString(R.string.feedback_kanji_added, entry.character)
                 )
             }
         }
@@ -999,9 +1094,9 @@ class HomeViewModel @Inject constructor(
         val entry = current.selectedDictionaryVocabulary ?: return
         viewModelScope.launch {
             createVocabularyUseCase(
-                japanese = entry.japanese,
+                japanese = entry.displayJapanese,
                 reading = entry.reading,
-                meaningEs = entry.meaning,
+                meaningEs = entry.meaningsByLocale["es"].orEmpty(),
                 deckIds = compatibleDeckIds(current, VOCABULARY_KIND),
                 kind = "VOCABULARY",
                 sourceProvider = "jmdict",
@@ -1009,7 +1104,8 @@ class HomeViewModel @Inject constructor(
                 sourceVersion = "3.6.2",
                 romaji = entry.romaji,
                 jlptLevel = current.addJlptLevel,
-                sourceSnapshot = "${entry.japanese}|${entry.reading}|${entry.romaji}|${entry.meaning}"
+                sourceSnapshot = "${entry.displayJapanese}|${entry.reading}|${entry.romaji}|${entry.meaning}",
+                meaningEn = entry.meaningsByLocale["en"]
             )
             refreshState()
             _uiState.update {
@@ -1018,7 +1114,7 @@ class HomeViewModel @Inject constructor(
                     dictionaryQuery = "",
                     dictionaryResults = emptyList(),
                     addJlptLevel = "",
-                    feedback = "Añadido: ${entry.japanese}"
+                    feedback = appContext.getString(R.string.feedback_entry_added, entry.displayJapanese)
                 )
             }
         }
@@ -1030,6 +1126,10 @@ class HomeViewModel @Inject constructor(
 
     fun onMeaningChanged(value: String) {
         _uiState.update { it.copy(addMeaning = value) }
+    }
+
+    fun onEnglishMeaningChanged(value: String) {
+        _uiState.update { it.copy(addMeaningEn = value) }
     }
 
     fun onJlptLevelChanged(value: String) {
@@ -1056,7 +1156,9 @@ class HomeViewModel @Inject constructor(
     fun onCreateDeckClicked() {
         val name = _uiState.value.newDeckName.trim()
         if (name.isBlank()) {
-            _uiState.update { it.copy(feedback = "Introduce un nombre para el deck") }
+            _uiState.update {
+                it.copy(feedback = appContext.getString(R.string.feedback_deck_name_required))
+            }
             return
         }
 
@@ -1072,7 +1174,7 @@ class HomeViewModel @Inject constructor(
                 it.copy(
                     selectedDeckIds = it.selectedDeckIds + created.id,
                     newDeckName = "",
-                    feedback = "Deck creado: ${created.name}"
+                    feedback = appContext.getString(R.string.feedback_deck_created, created.name)
                 )
             }
         }
@@ -1081,14 +1183,14 @@ class HomeViewModel @Inject constructor(
     fun onClipboardTextLoaded(text: String?) {
         val normalized = text?.trim().orEmpty()
         if (normalized.isBlank()) {
-            _uiState.update { it.copy(feedback = "El portapapeles está vacío") }
+            _uiState.update { it.copy(feedback = appContext.getString(R.string.feedback_clipboard_empty)) }
             return
         }
 
         _uiState.update {
             it.copy(
                 addJapanese = normalized,
-                feedback = "Texto del portapapeles cargado"
+                feedback = appContext.getString(R.string.feedback_clipboard_loaded)
             )
         }
     }
@@ -1097,8 +1199,12 @@ class HomeViewModel @Inject constructor(
         val current = _uiState.value
 
         viewModelScope.launch {
-            if (current.addJapanese.isBlank() || current.addMeaning.isBlank()) {
-                _uiState.update { it.copy(feedback = "Completa los campos japones y significado") }
+            if (current.addJapanese.isBlank() ||
+                (current.addMeaning.isBlank() && current.addMeaningEn.isBlank())
+            ) {
+                _uiState.update {
+                    it.copy(feedback = appContext.getString(R.string.feedback_manual_fields_required))
+                }
                 return@launch
             }
 
@@ -1106,6 +1212,7 @@ class HomeViewModel @Inject constructor(
                 japanese = current.addJapanese,
                 reading = current.addReading,
                 meaningEs = current.addMeaning,
+                meaningEn = current.addMeaningEn,
                 jlptLevel = current.addJlptLevel,
                 deckIds = compatibleDeckIds(current, VOCABULARY_KIND)
             )
@@ -1114,10 +1221,11 @@ class HomeViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     screen = HomeScreen.List,
-                    feedback = "Guardado: ${saved.japanese}",
+                    feedback = appContext.getString(R.string.feedback_vocabulary_saved, saved.japanese),
                     addJapanese = "",
                     addReading = "",
                     addMeaning = "",
+                    addMeaningEn = "",
                     addJlptLevel = ""
                 )
             }
@@ -1143,7 +1251,9 @@ class HomeViewModel @Inject constructor(
         val answer = state.quizAnswer.trim()
 
         if (!state.quizMode.isStudyMode() && answer.isBlank()) {
-            _uiState.update { it.copy(quizFeedback = "Selecciona o escribe una respuesta") }
+            _uiState.update {
+                it.copy(quizFeedback = appContext.getString(R.string.feedback_quiz_answer_required))
+            }
             return
         }
 
@@ -1160,7 +1270,14 @@ class HomeViewModel @Inject constructor(
         val isCorrect = if (state.quizMode.isStudyMode()) {
             true
         } else {
-            answer.equals(expectedAnswer.trim(), ignoreCase = state.quizMode.usesCaseInsensitiveComparison())
+            if (state.quizMode.acceptsAlternativeJapaneseForms()) {
+                currentEntry.acceptsJapaneseAnswer(answer)
+            } else {
+                answer.equals(
+                    expectedAnswer.trim(),
+                    ignoreCase = state.quizMode.usesCaseInsensitiveComparison()
+                )
+            }
         }
 
         viewModelScope.launch {
@@ -1192,9 +1309,9 @@ class HomeViewModel @Inject constructor(
                         quizKanjiQuestions = nextQuestions,
                         quizAnswer = "",
                         quizFeedback = if (isCorrect) {
-                            "Correcto"
+                            appContext.getString(R.string.feedback_quiz_correct)
                         } else {
-                            "Respuesta esperada: $expectedAnswer"
+                            appContext.getString(R.string.feedback_quiz_expected_answer, expectedAnswer)
                         },
                         quizCompleted = nextQuestion == null,
                         quizCorrectAnswers = state.quizCorrectAnswers + if (isCorrect) 1 else 0,
@@ -1252,7 +1369,11 @@ class HomeViewModel @Inject constructor(
                     quizEntry = nextEntry,
                     quizEntries = nextQueue,
                     quizAnswer = "",
-                    quizFeedback = if (isCorrect) "Correcto" else "Respuesta esperada: $expectedAnswer",
+                    quizFeedback = if (isCorrect) {
+                        appContext.getString(R.string.feedback_quiz_correct)
+                    } else {
+                        appContext.getString(R.string.feedback_quiz_expected_answer, expectedAnswer)
+                    },
                     quizCompleted = nextEntry == null,
                     quizCorrectAnswers = state.quizCorrectAnswers + if (isCorrect) 1 else 0,
                     quizIncorrectAnswers = state.quizIncorrectAnswers + if (isCorrect) 0 else 1,
@@ -1276,7 +1397,9 @@ class HomeViewModel @Inject constructor(
             return
         }
         if (answer.isBlank()) {
-            _uiState.update { it.copy(quizFeedback = "Selecciona o escribe una respuesta") }
+            _uiState.update {
+                it.copy(quizFeedback = appContext.getString(R.string.feedback_quiz_answer_required))
+            }
             return
         }
 
@@ -1328,8 +1451,11 @@ class HomeViewModel @Inject constructor(
                 quizAnswer = "",
                 quizFeedback = when {
                     isCorrect == null -> null
-                    isCorrect -> "Correcto"
-                    else -> "Respuesta esperada: $expectedAnswer"
+                    isCorrect -> appContext.getString(R.string.feedback_quiz_correct)
+                    else -> appContext.getString(
+                        R.string.feedback_quiz_expected_answer,
+                        expectedAnswer
+                    )
                 },
                 quizCompleted = nextNumber == null,
                 quizCorrectAnswers = state.quizCorrectAnswers + if (isCorrect == true) 1 else 0,
@@ -1405,7 +1531,7 @@ class HomeViewModel @Inject constructor(
         QuizMode.JAPANESE_TO_SPANISH,
         QuizMode.JAPANESE_TO_SPANISH_SELECTION,
         QuizMode.JAPANESE_TO_SPANISH_WRITTEN,
-        QuizMode.KANJI_TO_SPANISH_SELECTION -> entry.meaningEs
+        QuizMode.KANJI_TO_SPANISH_SELECTION -> entry.localizedMeaning()
 
         QuizMode.KANJI_TO_READINGS_SELECTION -> entry.reading
 
@@ -1418,7 +1544,7 @@ class HomeViewModel @Inject constructor(
 
         QuizMode.STUDY,
         QuizMode.KANJI_STUDY,
-        QuizMode.CONJUGATION_STUDY -> entry.meaningEs
+        QuizMode.CONJUGATION_STUDY -> entry.localizedMeaning()
         QuizMode.CONJUGATION_SELECTION,
         QuizMode.CONJUGATION_WRITTEN -> ""
         else -> ""
@@ -1447,11 +1573,16 @@ class HomeViewModel @Inject constructor(
         else -> false
     }
 
+    private fun QuizMode.acceptsAlternativeJapaneseForms(): Boolean =
+        this == QuizMode.SPANISH_TO_JAPANESE ||
+            this == QuizMode.SPANISH_TO_JAPANESE_SELECTION ||
+            this == QuizMode.SPANISH_TO_JAPANESE_WRITTEN
+
     private fun QuizMode.answerConflictKey(entry: VocabularyEntry): String = when (this) {
         QuizMode.SPANISH_TO_JAPANESE,
         QuizMode.SPANISH_TO_JAPANESE_SELECTION,
         QuizMode.SPANISH_TO_JAPANESE_WRITTEN,
-        QuizMode.SPANISH_TO_KANJI_SELECTION -> entry.meaningEs.normalizeQuizText()
+        QuizMode.SPANISH_TO_KANJI_SELECTION -> entry.localizedMeaning().normalizeQuizText()
 
         QuizMode.READINGS_TO_KANJI_SELECTION -> entry.reading.normalizeQuizText()
         else -> expectedAnswer(entry).normalizeQuizText()
@@ -1459,6 +1590,9 @@ class HomeViewModel @Inject constructor(
 
     private fun String.normalizeQuizText(): String =
         trim().lowercase().replace(Regex("[\\p{Punct}\\s]+"), " ")
+
+    private fun VocabularyEntry.localizedMeaning(): String =
+        meaningFor(_uiState.value.appLanguage.languageTag).orEmpty()
 
     private fun String.kanjiCharacters(): List<String> =
         codePoints().toArray().toList().mapNotNull { codePoint ->
@@ -1587,9 +1721,15 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun DictionaryKanji.kanjiReadings(): String = buildString {
-        if (onyomi.isNotBlank()) append("On: $onyomi")
+        if (onyomi.isNotBlank()) {
+            append(appContext.getString(R.string.kanji_on_short))
+            append(": $onyomi")
+        }
         if (onyomi.isNotBlank() && kunyomi.isNotBlank()) append("\n")
-        if (kunyomi.isNotBlank()) append("Kun: $kunyomi")
+        if (kunyomi.isNotBlank()) {
+            append(appContext.getString(R.string.kanji_kun_short))
+            append(": $kunyomi")
+        }
     }
 
     private suspend fun refreshState() {
@@ -1681,12 +1821,13 @@ class HomeViewModel @Inject constructor(
         dictionaryImportJob?.let { return it }
 
         return viewModelScope.launch {
-            _uiState.update { it.copy(feedback = "Cargando diccionario local...") }
+            val loadingFeedback = appContext.getString(R.string.feedback_dictionary_loading)
+            _uiState.update { it.copy(feedback = loadingFeedback) }
             try {
                 dictionaryAssetImporter.importIfNeeded()
                 conjugationAssetImporter.importIfNeeded()
                 _uiState.update { state ->
-                    if (state.feedback == "Cargando diccionario local...") {
+                    if (state.feedback == loadingFeedback) {
                         state.copy(feedback = null)
                     } else {
                         state
@@ -1696,7 +1837,12 @@ class HomeViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 _uiState.update {
-                    it.copy(feedback = "No se pudo cargar el diccionario: ${error.message}")
+                    it.copy(
+                        feedback = appContext.getString(
+                            R.string.feedback_dictionary_load_error,
+                            error.message.orEmpty()
+                        )
+                    )
                 }
             }
         }.also { dictionaryImportJob = it }
@@ -1726,11 +1872,13 @@ sealed interface HomeScreen {
  */
 data class HomeUiState(
     val screen: HomeScreen = HomeScreen.Home,
+    val appLanguage: AppLanguage = AppLanguage.SPANISH,
     val studyArea: StudyArea = StudyArea.KANJI,
     val feedback: String? = null,
     val addJapanese: String = "",
     val addReading: String = "",
     val addMeaning: String = "",
+    val addMeaningEn: String = "",
     val addJlptLevel: String = "",
     val newDeckName: String = "",
     val selectedDeckIds: Set<String> = emptySet(),

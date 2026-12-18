@@ -129,4 +129,67 @@ object DatabaseMigrations {
             )
         }
     }
+
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS study_card_translations (
+                    cardId TEXT NOT NULL,
+                    languageTag TEXT NOT NULL,
+                    meaning TEXT NOT NULL,
+                    PRIMARY KEY(cardId, languageTag),
+                    FOREIGN KEY(cardId) REFERENCES study_cards(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE INDEX IF NOT EXISTS
+                index_study_card_translations_languageTag
+                ON study_card_translations(languageTag)
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO study_card_translations(cardId, languageTag, meaning)
+                SELECT id, 'es', displayMeaning
+                FROM study_cards
+                WHERE sourceProvider = 'manual'
+                  AND TRIM(displayMeaning) <> ''
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS conjugation_form_translations (
+                    formId TEXT NOT NULL,
+                    languageTag TEXT NOT NULL,
+                    displayName TEXT NOT NULL,
+                    whenTo TEXT NOT NULL,
+                    howTo TEXT NOT NULL,
+                    PRIMARY KEY(formId, languageTag),
+                    FOREIGN KEY(formId) REFERENCES conjugation_forms(id)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE INDEX IF NOT EXISTS
+                index_conjugation_form_translations_languageTag
+                ON conjugation_form_translations(languageTag)
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO conjugation_form_translations(
+                    formId, languageTag, displayName, whenTo, howTo
+                )
+                SELECT id, 'es', displayName, whenTo, howTo
+                FROM conjugation_forms
+                """.trimIndent()
+            )
+        }
+    }
 }

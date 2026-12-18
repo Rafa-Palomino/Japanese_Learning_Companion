@@ -9,7 +9,9 @@ internal fun formatQuizOption(
     quizMode: QuizMode,
     entries: List<VocabularyEntry>,
     showKana: Boolean,
-    showRomaji: Boolean
+    showRomaji: Boolean,
+    furiganaLabel: String,
+    romajiLabel: String
 ): String {
     val expectedKind = when (quizMode) {
         QuizMode.SPANISH_TO_JAPANESE_SELECTION -> "VOCABULARY"
@@ -20,25 +22,27 @@ internal fun formatQuizOption(
         it.japanese == option && it.kind == expectedKind
     } ?: return option
 
-    return entry.japaneseQuizDisplay(showKana, showRomaji)
+    return entry.japaneseQuizDisplay(showKana, showRomaji, furiganaLabel, romajiLabel)
 }
 
 private fun VocabularyEntry.japaneseQuizDisplay(
     showKana: Boolean,
-    showRomaji: Boolean
+    showRomaji: Boolean,
+    furiganaLabel: String,
+    romajiLabel: String
 ): String = buildString {
     append(japanese)
     if (kind == "KANJI" && reading.isNotBlank()) {
         append("\n")
         append(reading)
     } else if (showKana && reading.isNotBlank()) {
-        append("\nFurigana: ")
+        append("\n$furiganaLabel: ")
         append(reading)
     }
 
     val displayedRomaji = romaji.ifBlank { reading.toRomaji() }
     if (showRomaji && displayedRomaji.isNotBlank()) {
-        append("\nRomaji: ")
+        append("\n$romajiLabel: ")
         append(displayedRomaji)
     }
 }

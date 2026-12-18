@@ -9,6 +9,8 @@ import com.jpmigaku.app.data.local.dao.DictionaryVocabularyDao
 import com.jpmigaku.app.data.local.entity.DictionaryKanjiEntity
 import com.jpmigaku.app.data.local.entity.DictionaryVocabularyEntity
 import com.jpmigaku.app.data.local.entity.JlptClassificationEntity
+import com.jpmigaku.app.data.local.entity.StudyCardTranslationEntity
+import com.jpmigaku.app.domain.model.JM_DICT_WRITTEN_FORM_DISPLAY_SEPARATOR
 import com.jpmigaku.app.domain.util.toRomaji
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +29,12 @@ class DictionaryAssetImporter @Inject constructor(
     private val database: JPMigakuDatabase,
     private val dictionaryCatalogDatabase: DictionaryCatalogDatabase
 ) {
+    suspend fun backfillSavedCardTranslationsIfNeeded() = withContext(Dispatchers.IO) {
+        if (database.studyCardDao().getDictionaryCards().isNotEmpty()) {
+            importCatalogIfNeeded()
+        }
+    }
+
     suspend fun importIfNeeded(): Int = withContext(Dispatchers.IO) {
         importCatalogIfNeeded()
         val dao = database.jlptClassificationDao()
@@ -68,13 +76,93 @@ class DictionaryAssetImporter @Inject constructor(
     private suspend fun importCatalogIfNeeded() {
         val vocabularyDao = dictionaryCatalogDatabase.dictionaryVocabularyDao()
         val kanjiDao = dictionaryCatalogDatabase.dictionaryKanjiDao()
-        if (vocabularyDao.count() > 0 && kanjiDao.count() > 0) return
+        if (
+            vocabularyDao.count() > 0 &&
+            kanjiDao.count() > 0 &&
+            !vocabularyDao.firstWrittenForms().isNullOrEmpty()
+        ) {
+            backfillDictionaryCardTranslations(vocabularyDao, kanjiDao)
+            return
+        }
 
         dictionaryCatalogDatabase.withTransaction {
             vocabularyDao.deleteAll()
             kanjiDao.deleteAll()
             importVocabulary(vocabularyDao)
             importKanji(kanjiDao)
+        }
+        backfillDictionaryCardTranslations(vocabularyDao, kanjiDao)
+    }
+
+    private suspend fun backfillDictionaryCardTranslations(
+        vocabularyDao: DictionaryVocabularyDao,
+        kanjiDao: DictionaryKanjiDao
+    ) {
+        val savedCards = database.studyCardDao().getDictionaryCards()
+        val existingTranslations = database.studyCardTranslationDao()
+            .getForCards(savedCards.map { it.id })
+            .groupBy(StudyCardTranslationEntity::cardId)
+            .mapValues { (_, rows) -> rows.associate { it.languageTag to it.meaning } }
+        val translations = savedCards.flatMap { card ->
+            when (card.sourceProvider) {
+                JM_DICT_PROVIDER -> {
+                    val entry = vocabularyDao.findBySequenceId(card.sourceKey) ?: return@flatMap emptyList()
+                    val displayJapanese = entry.displayJapanese()
+                    if (card.displayJapanese != displayJapanese) {
+                        database.studyCardDao().updateJmdictWrittenForms(
+                            sequenceId = card.sourceKey,
+                            displayJapanese = displayJapanese,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    }
+                    buildList {
+                        addUpdatedDictionaryTranslation(
+                            card.id,
+                            "es",
+                            entry.spanishGlosses,
+                            existingTranslations[card.id]
+                        )
+                        addUpdatedDictionaryTranslation(
+                            card.id,
+                            "en",
+                            entry.englishGlosses,
+                            existingTranslations[card.id]
+                        )
+                    }
+                }
+                KANJIDIC_PROVIDER -> {
+                    val entry = kanjiDao.findByCharacter(card.sourceKey) ?: return@flatMap emptyList()
+                    buildList {
+                        addUpdatedDictionaryTranslation(
+                            card.id,
+                            "es",
+                            entry.spanishMeanings,
+                            existingTranslations[card.id]
+                        )
+                        addUpdatedDictionaryTranslation(
+                            card.id,
+                            "en",
+                            entry.englishMeanings,
+                            existingTranslations[card.id]
+                        )
+                    }
+                }
+                else -> emptyList()
+            }
+        }
+        database.studyCardTranslationDao().insertAll(translations)
+    }
+
+    private fun MutableList<StudyCardTranslationEntity>.addUpdatedDictionaryTranslation(
+        cardId: String,
+        languageTag: String,
+        serializedMeanings: String,
+        existingTranslations: Map<String, String>?
+    ) {
+        val meanings = serializedMeanings.allMeaningsOrNull() ?: return
+        val currentMeaning = existingTranslations?.get(languageTag)
+        if (currentMeaning == null || currentMeaning == serializedMeanings.firstMeaningOrNull()) {
+            add(StudyCardTranslationEntity(cardId, languageTag, meanings))
         }
     }
 
@@ -84,7 +172,12 @@ class DictionaryAssetImporter @Inject constructor(
         val batch = ArrayList<DictionaryVocabularyEntity>(BATCH_SIZE)
 
         readVocabularyAsset(ENGLISH_VOCABULARY_ASSET) { english ->
-            batch += english.toEntity(spanishById[english.id]?.glosses.orEmpty())
+            val spanish = spanishById[english.id]
+            batch += english.toEntity(
+                spanishGlosses = spanish?.glosses.orEmpty(),
+                englishGlosses = english.glosses,
+                writtenForms = (english.writtenForms + spanish?.writtenForms.orEmpty()).distinct()
+            )
             importedIds += english.id
             if (batch.size == BATCH_SIZE) {
                 dao.insertAll(batch)
@@ -92,7 +185,11 @@ class DictionaryAssetImporter @Inject constructor(
             }
         }
         spanishById.values.asSequence().filterNot { it.id in importedIds }.forEach { spanish ->
-            batch += spanish.toEntity(spanish.glosses)
+            batch += spanish.toEntity(
+                spanishGlosses = spanish.glosses,
+                englishGlosses = emptyList(),
+                writtenForms = spanish.writtenForms
+            )
             if (batch.size == BATCH_SIZE) {
                 dao.insertAll(batch)
                 batch.clear()
@@ -160,26 +257,32 @@ class DictionaryAssetImporter @Inject constructor(
 
     private fun parseVocabulary(reader: JsonReader): VocabularyRecord? {
         var id = ""
-        var japanese: String? = null
-        var reading: String? = null
+        var kanjiForms = emptyList<String>()
+        var kanaForms = emptyList<String>()
         val glosses = mutableListOf<String>()
         val partsOfSpeech = mutableListOf<String>()
         reader.beginObject()
         while (reader.hasNext()) {
             when (reader.nextName()) {
                 "id" -> id = reader.nextString()
-                "kanji" -> japanese = readTextObjects(reader).firstOrNull()
-                "kana" -> {
-                    reading = readTextObjects(reader).firstOrNull()
-                    if (japanese == null) japanese = reading
-                }
+                "kanji" -> kanjiForms = readTextObjects(reader)
+                "kana" -> kanaForms = readTextObjects(reader)
                 "sense" -> readSenses(reader, glosses, partsOfSpeech)
                 else -> reader.skipValue()
             }
         }
         reader.endObject()
+        val writtenForms = allWrittenForms(kanjiForms, kanaForms)
+        val japanese = writtenForms.firstOrNull()
         return japanese?.takeIf(String::isNotBlank)?.let {
-            VocabularyRecord(id, it, reading, glosses.distinct(), partsOfSpeech.distinct())
+            VocabularyRecord(
+                id = id,
+                japanese = it,
+                writtenForms = writtenForms,
+                reading = kanaForms.firstOrNull(),
+                glosses = glosses.distinct(),
+                partsOfSpeech = partsOfSpeech.distinct()
+            )
         }?.takeIf { it.id.isNotBlank() }
     }
 
@@ -208,6 +311,7 @@ class DictionaryAssetImporter @Inject constructor(
                     else -> reader.skipValue()
                 }
             }
+
             reader.endObject()
         }
         reader.endArray()
@@ -393,30 +497,55 @@ class DictionaryAssetImporter @Inject constructor(
     private data class VocabularyRecord(
         val id: String,
         val japanese: String,
+        val writtenForms: List<String>,
         val reading: String?,
         val glosses: List<String>,
         val partsOfSpeech: List<String>
     ) {
-        fun toEntity(spanishGlosses: List<String>) = DictionaryVocabularyEntity(
+        fun toEntity(
+            spanishGlosses: List<String>,
+            englishGlosses: List<String>,
+            writtenForms: List<String>
+        ) = DictionaryVocabularyEntity(
             sequenceId = id,
-            japanese = japanese,
+            japanese = writtenForms.firstOrNull() ?: japanese,
             reading = reading,
             romaji = reading.orEmpty().toRomaji(),
             spanishGlosses = spanishGlosses.joinToString(LIST_SEPARATOR),
-            englishGlosses = if (spanishGlosses === glosses) "" else glosses.joinToString(LIST_SEPARATOR),
-            partsOfSpeech = partsOfSpeech.joinToString(LIST_SEPARATOR)
+            englishGlosses = englishGlosses.joinToString(LIST_SEPARATOR),
+            partsOfSpeech = partsOfSpeech.joinToString(LIST_SEPARATOR),
+            writtenForms = writtenForms.joinToString(LIST_SEPARATOR)
         )
     }
+
+    private fun String.firstMeaningOrNull(): String? =
+        split(LIST_SEPARATOR).firstOrNull(String::isNotBlank)
+
+    private fun String.allMeaningsOrNull(): String? =
+        split(LIST_SEPARATOR)
+            .filter(String::isNotBlank)
+            .distinct()
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(MEANING_DISPLAY_SEPARATOR)
+
+    private fun DictionaryVocabularyEntity.displayJapanese(): String =
+        writtenForms.split(LIST_SEPARATOR)
+            .filter(String::isNotBlank)
+            .ifEmpty { listOf(japanese) }
+            .joinToString(JM_DICT_WRITTEN_FORM_DISPLAY_SEPARATOR)
 
     private companion object {
         const val BATCH_SIZE = 500
         const val LIST_SEPARATOR = "\u001F"
+        const val MEANING_DISPLAY_SEPARATOR = "; "
         const val GZIP_MAGIC_FIRST = 0x1F
         const val GZIP_MAGIC_SECOND = 0x8B
         const val SPANISH_VOCABULARY_ASSET = "dictionaries/jmdict-spa-3.6.2.json.gz"
         const val ENGLISH_VOCABULARY_ASSET = "dictionaries/jmdict-eng-3.6.2.json.gz"
         const val KANJI_ASSET = "dictionaries/kanjidic2-all-3.6.2.json.gz"
         const val JLPT_ASSET = "dictionaries/jlpt-classifications.json.gz"
+        const val JM_DICT_PROVIDER = "jmdict"
+        const val KANJIDIC_PROVIDER = "kanjidic2"
         val LEVELS = setOf("N5", "N4", "N3", "N2", "N1")
     }
 }

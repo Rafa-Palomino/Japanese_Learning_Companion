@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.jpmigaku.app.data.local.entity.ConjugationFormEntity
+import com.jpmigaku.app.data.local.entity.ConjugationFormTranslationEntity
 import com.jpmigaku.app.data.local.entity.ConjugationPatternEntity
 import com.jpmigaku.app.data.local.entity.ConjugationReviewStatsEntity
 
@@ -22,6 +23,9 @@ interface ConjugationDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertForms(forms: List<ConjugationFormEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFormTranslationsIfMissing(translations: List<ConjugationFormTranslationEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReviewStats(stats: ConjugationReviewStatsEntity)
@@ -43,6 +47,15 @@ interface ConjugationDao {
         """
     )
     suspend fun getForms(patternId: String): List<ConjugationFormEntity>
+
+    @Query(
+        """
+        SELECT * FROM conjugation_form_translations
+        WHERE languageTag = :languageTag
+        ORDER BY formId
+        """
+    )
+    suspend fun getFormTranslations(languageTag: String): List<ConjugationFormTranslationEntity>
 
     @Query(
         """

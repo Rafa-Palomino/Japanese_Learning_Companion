@@ -11,7 +11,7 @@ busca:
 - Evitar que los conceptos se olviden por falta de uso.
 - Poder organizar el conocimiento en decks para facilitar el estudio.
 
-El proyecto se encuentra actualmente en fase experimental (`0.3.5 (beta)`). La
+El proyecto se encuentra actualmente en fase experimental (`0.4.1 (beta)`). La
 implementación del repositorio es la fuente de verdad; las APIs, pantallas y
 algoritmos pueden cambiar durante el desarrollo.
 
@@ -25,11 +25,14 @@ propuesta.
 ## Características actuales
 
 - Búsqueda local en los datos lingüísticos incluidos.
-- Interfaz actualmente en español. La localización a otros idiomas está en
-  estudio y aún no está implementada.
-- Glosas de diccionario en español con fallback actual a inglés. Para futuros
-  idiomas, la política propuesta es usar siempre inglés cuando falte la glosa
-  del idioma seleccionado.
+- Interfaz disponible en español e inglés, seleccionable desde Configuración.
+  La interfaz no usa fallback entre idiomas.
+- El idioma elegido también controla las glosas de vocabulario, kanji y
+  conjugación. Solo las glosas de vocabulario y kanji usan inglés como
+  fallback cuando falta una traducción.
+- Las tarjetas personales admiten significados en español e inglés; la
+  migración Room 5→6 conserva tarjetas y datos de revisión y rehidrata las
+  traducciones de tarjetas de diccionario desde el catálogo local.
 - Tarjetas personales y organización local en decks.
 - Quizzes de vocabulario, kanji, conjugación y números, además de modos de
   estudio sin evaluación donde están disponibles.
@@ -80,10 +83,11 @@ gradle/          Wrapper de Gradle
 ```
 
 La aplicación almacena localmente las tarjetas y el estado de las revisiones
-mediante Room. Los datos lingüísticos se importan a un catálogo local durante
-el primer uso. No se necesita ningún servicio externo para las funciones
-actuales. La descarga de packs de glosas para otros idiomas es una propuesta
-de arquitectura, no una función disponible.
+mediante Room. El selector Español/English se persiste mediante los locales
+de AppCompat y funciona sin conexión. Los datos lingüísticos se importan a un
+catálogo local desde assets. No se necesita ningún servicio externo para las
+funciones actuales. La descarga de packs de glosas para idiomas adicionales
+sigue siendo una propuesta de arquitectura, no una función disponible.
 
 ## Fuentes de datos y atribución
 
@@ -95,10 +99,20 @@ licencia MIT del código original del proyecto:
 | Datos JMdict en español e inglés | [jmdict-simplified](https://github.com/scriptin/jmdict-simplified), versión 3.6.2 | CC BY-SA 4.0; se aplican las obligaciones de JMdict y del Electronic Dictionary Research and Development Group (EDRDG) |
 | KANJIDIC2 | [jmdict-simplified](https://github.com/scriptin/jmdict-simplified), versión 3.6.2 | CC BY-SA 4.0; se aplican las obligaciones de KANJIDIC2 y del EDRDG |
 | Clasificaciones JLPT | [japanese-language-data](https://github.com/jkindrix/japanese-language-data) | Redistribución CC BY-SA 4.0, con atribución CC BY 4.0 para los datos de Jonathan Waller y las obligaciones de las fuentes correspondientes |
+| Base del catálogo de reglas gramaticales | [Japanese Language Data](https://github.com/jkindrix/japanese-language-data), de Justin Kindrix y colaboradores | CC BY-SA 4.0. Las adaptaciones y traducciones deben conservar la atribución y cumplir ShareAlike |
 
 Los metadatos exactos y las versiones de los archivos están documentados en
 `app/src/main/assets/dictionaries/README.txt`. Las clasificaciones JLPT son
 datos comunitarios y no representan información oficial del examen JLPT.
+El asset [grammar_rules.json](app/src/main/assets/grammar/grammar_rules.json)
+contiene las 595 reglas originales con traducciones agrupadas por locale, sin
+frases de ejemplo. El inglés está completo; el español contiene ocho reglas
+N5 en borrador, pendientes de verificación. Aún no se importa a Room ni se
+usa en la app. Todas las reglas de la fuente están marcadas como borrador.
+Ninguna debe presentarse como revisada hasta completar la validación. El
+diseño acordado está en
+[`architecture/11-GRAMMAR.md`](architecture/11-GRAMMAR.md) y el piloto para
+revisión en [`docs/grammar-translation-pilot.es.json`](docs/grammar-translation-pilot.es.json).
 
 ## Software de terceros
 

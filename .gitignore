@@ -33,6 +33,14 @@ Thumbs.db
 docs/
 architecture/
 
+# Keep the agreed grammar design and translation review sample versioned.
+!docs/
+docs/*
+!docs/grammar-translation-pilot.es.json
+!architecture/
+architecture/*
+!architecture/11-GRAMMAR.md
+
 
 # Logs
 *.log

@@ -6,11 +6,13 @@ import com.jpmigaku.app.data.local.entity.CardDeckEntity
 import com.jpmigaku.app.data.local.entity.DeckEntity
 import com.jpmigaku.app.data.local.entity.StudyCardEntity
 import com.jpmigaku.app.data.local.entity.StudyCardReviewEntity
+import com.jpmigaku.app.data.local.entity.StudyCardTranslationEntity
 import com.jpmigaku.app.domain.model.Deck
 import com.jpmigaku.app.domain.model.StatisticsRecord
 import com.jpmigaku.app.domain.model.VocabularyEntry
 import javax.inject.Inject
 import java.util.UUID
+import java.util.Locale
 
 /**
  * Stores study cards and their review state.
@@ -32,11 +34,12 @@ interface VocabularyRepository {
         romaji: String = "",
         jlptLevel: String = "",
         sourceSnapshot: String? = null,
-        deckIds: List<String> = emptyList()
+        deckIds: List<String> = emptyList(),
+        meaningsByLocale: Map<String, String> = mapOf("es" to meaning)
     ): VocabularyEntry
     suspend fun recordReview(entry: VocabularyEntry, wasCorrect: Boolean): VocabularyEntry
     suspend fun getAll(): List<VocabularyEntry>
-    suspend fun getReviewStatistics(kind: String): List<StatisticsRecord>
+    suspend fun getReviewStatistics(kind: String, languageTag: String): List<StatisticsRecord>
     suspend fun getDue(
         limit: Int = 10,
         kind: String? = null,
@@ -58,6 +61,7 @@ interface DeckRepository {
 
 class RoomVocabularyRepository @Inject constructor(private val database: JPMigakuDatabase) : VocabularyRepository, DeckRepository {
     private val cards = database.studyCardDao()
+    private val translations = database.studyCardTranslationDao()
     private val decks = database.deckDao()
 
     override suspend fun save(entry: VocabularyEntry) {
@@ -72,7 +76,8 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
             deckId = entry.deckId,
             romaji = entry.romaji,
             jlptLevel = entry.jlptLevel,
-            existing = entry
+            existing = entry,
+            meaningsByLocale = entry.meaningsByLocale
         )
     }
 
@@ -88,22 +93,23 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
         romaji: String,
         jlptLevel: String,
         sourceSnapshot: String?,
-        deckIds: List<String>
+        deckIds: List<String>,
+        meaningsByLocale: Map<String, String>
     ): VocabularyEntry =
         saveStudyCard(
-            kind,
-            sourceProvider,
-            sourceKey,
-            sourceVersion,
-            japanese,
-            reading,
-            meaning,
-            deckId,
-            romaji,
-            jlptLevel,
-            sourceSnapshot,
-            deckIds,
-            null
+            kind = kind,
+            provider = sourceProvider,
+            key = sourceKey,
+            version = sourceVersion,
+            japanese = japanese,
+            reading = reading,
+            meaning = meaning,
+            deckId = deckId,
+            romaji = romaji,
+            jlptLevel = jlptLevel,
+            sourceSnapshot = sourceSnapshot,
+            deckIds = deckIds,
+            meaningsByLocale = meaningsByLocale
         )
 
     private suspend fun saveStudyCard(
@@ -119,8 +125,26 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
         jlptLevel: String = "",
         sourceSnapshot: String? = null,
         deckIds: List<String> = emptyList(),
-        existing: VocabularyEntry? = null
+        existing: VocabularyEntry? = null,
+        meaningsByLocale: Map<String, String> = mapOf("es" to meaning)
     ): VocabularyEntry {
+        val normalizedMeaningsByLocale = buildMap {
+            meaningsByLocale.forEach { (languageTag, localizedMeaning) ->
+                val locale = Locale.forLanguageTag(languageTag.trim())
+                val normalizedTag = locale.toLanguageTag()
+                require(
+                    languageTag.isNotBlank() &&
+                        locale.language.isNotBlank() &&
+                        normalizedTag != "und" &&
+                        normalizedTag.equals(languageTag.trim(), ignoreCase = true)
+                ) {
+                    "Invalid BCP-47 language tag: $languageTag"
+                }
+                require(put(normalizedTag, localizedMeaning) == null) {
+                    "Duplicate language tag after normalization: $normalizedTag"
+                }
+            }
+        }
         val card = cards.findByIdentity(kind, provider, key)
         val id = card?.id ?: existing?.id ?: UUID.randomUUID().toString()
         val created = card?.createdAt ?: existing?.createdAt ?: System.currentTimeMillis()
@@ -148,12 +172,22 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
             (deckIds + listOfNotNull(deckId)).distinct().forEach {
                 cards.insertDeckLink(CardDeckEntity(id, it))
             }
+            translations.deleteForCard(id)
+            translations.insertAll(
+                normalizedMeaningsByLocale
+                    .filter { (languageTag, localizedMeaning) ->
+                        languageTag.isNotBlank() && localizedMeaning.isNotBlank()
+                    }
+                    .map { (languageTag, localizedMeaning) ->
+                        StudyCardTranslationEntity(id, languageTag, localizedMeaning)
+                    }
+            )
         }
         return VocabularyEntry(
             id = id,
             japanese = japanese,
             reading = reading,
-            meaningEs = meaning,
+            meaningEs = normalizedMeaningsByLocale["es"] ?: normalizedMeaningsByLocale["en"].orEmpty(),
             kind = kind,
             romaji = romaji,
             jlptLevel = jlptLevel,
@@ -165,29 +199,33 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
             reviewCount = priorReview?.attempts ?: 0,
             sourceProvider = provider,
             sourceKey = key,
-            sourceVersion = version
+            sourceVersion = version,
+            meaningsByLocale = normalizedMeaningsByLocale
         )
     }
 
-    override suspend fun getAll(): List<VocabularyEntry> = cards.getAllCards().map { it.toEntry() }
+    override suspend fun getAll(): List<VocabularyEntry> =
+        cards.getAllCards().toEntries()
 
-    override suspend fun getReviewStatistics(kind: String): List<StatisticsRecord> {
+    override suspend fun getReviewStatistics(
+        kind: String,
+        languageTag: String
+    ): List<StatisticsRecord> {
+        val cardRows = cards.getAllCards().filter { it.kind == kind }
+        val meaningsByCard = loadTranslations(cardRows.map { it.id })
         val reviewsByCardId = cards.getReviews().associateBy { it.cardId }
-        return cards.getAllCards()
-            .asSequence()
-            .filter { it.kind == kind }
-            .map { card ->
-                val review = reviewsByCardId[card.id]
-                StatisticsRecord(
-                    id = card.id,
-                    label = card.displayJapanese,
-                    detail = card.displayMeaning,
-                    attempts = review?.attempts ?: 0,
-                    correctCount = review?.correctCount ?: 0,
-                    incorrectCount = review?.incorrectCount ?: 0
-                )
-            }
-            .toList()
+        return cardRows.map { card ->
+            val review = reviewsByCardId[card.id]
+            val entry = card.toEntry(review, meaningsByCard[card.id].orEmpty())
+            StatisticsRecord(
+                id = card.id,
+                label = card.displayJapanese,
+                detail = entry.meaningFor(languageTag).orEmpty(),
+                attempts = review?.attempts ?: 0,
+                correctCount = review?.correctCount ?: 0,
+                incorrectCount = review?.incorrectCount ?: 0
+            )
+        }
     }
 
     override suspend fun getDue(limit: Int, kind: String?, deckId: String?): List<VocabularyEntry> {
@@ -195,7 +233,7 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
         val now = System.currentTimeMillis()
         val reviewsByCard = cards.getReviews().associateBy { it.cardId }
 
-        return cards.getCardsForReview(kind, deckId)
+        val selected = cards.getCardsForReview(kind, deckId)
             .mapNotNull { card ->
                 val review = reviewsByCard[card.id]
                 val dueAt = resolveDueAt(review)
@@ -218,7 +256,10 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
                     .thenBy { it.card.id }
             )
             .take(limit)
-            .map { candidate -> candidate.card.toEntry(candidate.review) }
+        val meaningsByCard = loadTranslations(selected.map { it.card.id })
+        return selected.map { candidate ->
+            candidate.card.toEntry(candidate.review, meaningsByCard[candidate.card.id].orEmpty())
+        }
     }
 
     override suspend fun update(entry: VocabularyEntry) {
@@ -267,12 +308,12 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
             .filter {
                 it.japanese.contains(query, true) ||
                     it.reading.contains(query, true) ||
-                    it.meaningEs.contains(query, true)
+                    it.meaningsByLocale.values.any { meaning -> meaning.contains(query, true) }
             }
             .take(limit)
 
     override suspend fun getByDeck(deckId: String): List<VocabularyEntry> =
-        cards.getCardsByDeck(deckId).map { it.toEntry() }
+        cards.getCardsByDeck(deckId).toEntries()
 
     override suspend fun getDeckIdsForCard(cardId: String): List<String> =
         cards.getDeckIds(cardId)
@@ -308,13 +349,32 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
         }
     }
 
-    private suspend fun StudyCardEntity.toEntry(): VocabularyEntry {
-        val review = cards.getReview(id)
-        return toEntry(review)
+    private suspend fun List<StudyCardEntity>.toEntries(): List<VocabularyEntry> {
+        val meaningsByCard = loadTranslations(map { it.id })
+        val reviewsByCard = cards.getReviews().associateBy { it.cardId }
+        return map { card ->
+            card.toEntry(reviewsByCard[card.id], meaningsByCard[card.id].orEmpty())
+        }
     }
 
-    private suspend fun StudyCardEntity.toEntry(review: StudyCardReviewEntity?): VocabularyEntry {
+    private suspend fun loadTranslations(
+        cardIds: List<String>
+    ): Map<String, Map<String, String>> {
+        if (cardIds.isEmpty()) return emptyMap()
+        return translations.getForCards(cardIds)
+            .groupBy(StudyCardTranslationEntity::cardId)
+            .mapValues { (_, rows) -> rows.associate { it.languageTag to it.meaning } }
+    }
+
+    private suspend fun StudyCardEntity.toEntry(
+        review: StudyCardReviewEntity?,
+        meaningsByLocale: Map<String, String>
+    ): VocabularyEntry {
         val deckId = cards.getDeckIds(id).firstOrNull()
+        val localizedMeanings = meaningsByLocale.ifEmpty {
+            if (sourceProvider == "manual") mapOf("es" to displayMeaning) else emptyMap()
+        }
+        val meaningEs = localizedMeanings["es"] ?: localizedMeanings["en"].orEmpty()
         return VocabularyEntry(
             id = id,
             japanese = displayJapanese,
@@ -323,7 +383,7 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
             } else {
                 displayReading
             },
-            meaningEs = displayMeaning,
+            meaningEs = meaningEs,
             kind = kind,
             romaji = displayRomaji,
             jlptLevel = jlptLevel,
@@ -335,7 +395,8 @@ class RoomVocabularyRepository @Inject constructor(private val database: JPMigak
             reviewCount = review?.attempts ?: 0,
             sourceProvider = sourceProvider,
             sourceKey = sourceKey,
-            sourceVersion = sourceVersion
+            sourceVersion = sourceVersion,
+            meaningsByLocale = localizedMeanings
         )
     }
 

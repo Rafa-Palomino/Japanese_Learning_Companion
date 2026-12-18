@@ -77,6 +77,7 @@ import com.jpmigaku.app.presentation.viewmodel.HomeViewModel
 import com.jpmigaku.app.presentation.viewmodel.QuizMode
 import com.jpmigaku.app.presentation.viewmodel.StudyArea
 import com.jpmigaku.app.presentation.viewmodel.StatisticsTopic
+import com.jpmigaku.app.presentation.locale.AppLanguage
 import com.jpmigaku.app.domain.model.TopicStatisticsSummary
 
 private val JPMigakuColorScheme = lightColorScheme(
@@ -346,6 +347,7 @@ private fun HomeContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiS
         Text(stringResource(R.string.home_jmdict_credit), fontSize = 14.sp)
         Text(stringResource(R.string.home_kanjidic_credit), fontSize = 14.sp)
         Text(stringResource(R.string.home_jlpt_credit), fontSize = 14.sp)
+        Text(stringResource(R.string.home_grammar_credit), fontSize = 14.sp)
         Text(stringResource(R.string.home_software_credit), fontSize = 14.sp)
         uiState.feedback?.let { Text(it, fontSize = 14.sp) }
     }
@@ -518,7 +520,7 @@ private fun AddKanjiContent(
                                     if (entry.character in uiState.kanjiKeysInDefaultDeck) " ✓" else "",
                                 style = MaterialTheme.typography.titleMedium
                             )
-                            Text(entry.meaning)
+                            Text(entry.meaningFor(uiState.appLanguage.languageTag).orEmpty())
                         }
                     }
                 }
@@ -561,7 +563,8 @@ private fun DictionaryKanjiDialog(
                 Text("${stringResource(R.string.kanji_onyomi_label)}: ${entry.onyomi.ifBlank { "-" }}")
                 Text("${stringResource(R.string.kanji_kunyomi_label)}: ${entry.kunyomi.ifBlank { "-" }}")
                 Text(
-                    "${stringResource(R.string.dictionary_meaning_label)}: ${entry.meaning}" +
+                    "${stringResource(R.string.dictionary_meaning_label)}: " +
+                        "${entry.meaningFor(uiState.appLanguage.languageTag).orEmpty()}" +
                         if (entry.isEnglishFallback) {
                             " (${stringResource(R.string.dictionary_english_fallback)})"
                         } else {
@@ -638,11 +641,14 @@ private fun AddVocabularyContent(uiState: com.jpmigaku.app.presentation.viewmode
                                 .padding(vertical = 6.dp)
                         ) {
                             Text(
-                                entry.japanese +
+                                entry.displayJapanese +
                                     if (entry.sequenceId in uiState.dictionaryKeysInDefaultDeck) " ✓" else "",
                                 style = MaterialTheme.typography.titleMedium
                             )
-                            Text("${entry.reading} · ${entry.meaning}")
+                            Text(
+                                "${entry.reading} · " +
+                                    entry.meaningFor(uiState.appLanguage.languageTag).orEmpty()
+                            )
                         }
                     }
                 }
@@ -706,11 +712,12 @@ private fun DictionaryVocabularyDialog(
         title = { Text(stringResource(R.string.dictionary_entry_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(entry.japanese, style = MaterialTheme.typography.headlineSmall)
+                Text(entry.displayJapanese, style = MaterialTheme.typography.headlineSmall)
                 Text("${stringResource(R.string.dictionary_reading_label)}: ${entry.reading}")
                 Text("${stringResource(R.string.dictionary_romaji_label)}: ${entry.romaji}")
                 Text(
-                    "${stringResource(R.string.dictionary_meaning_label)}: ${entry.meaning}" +
+                    "${stringResource(R.string.dictionary_meaning_label)}: " +
+                        "${entry.meaningFor(uiState.appLanguage.languageTag).orEmpty()}" +
                         if (entry.isEnglishFallback) {
                             " (${stringResource(R.string.dictionary_english_fallback)})"
                         } else {
@@ -758,6 +765,13 @@ private fun PersonalVocabularyContent(
         value = uiState.addMeaning,
         onValueChange = viewModel::onMeaningChanged,
         label = { Text(stringResource(R.string.field_meaning)) },
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedTextField(
+        value = uiState.addMeaningEn,
+        onValueChange = viewModel::onEnglishMeaningChanged,
+        label = { Text(stringResource(R.string.field_meaning_english)) },
         modifier = Modifier.fillMaxWidth()
     )
     Spacer(modifier = Modifier.height(8.dp))
@@ -852,7 +866,8 @@ private fun DeckManagementContent(
         val selected = deck.id in uiState.selectedDeckIds
         Spacer(modifier = Modifier.height(4.dp))
         RedButton(onClick = { viewModel.onDeckSelected(deck.id) }) {
-            Text(if (selected) "${deck.name} ✓" else deck.name)
+            val name = displayedDeckName(deck.name, deck.kind)
+            Text(if (selected) "$name ✓" else name)
         }
     }
 
@@ -871,6 +886,15 @@ private fun DeckManagementContent(
 }
 
 @Composable
+private fun displayedDeckName(name: String, kind: String): String = when {
+    kind == "VOCABULARY" && name == "Vocabulario" ->
+        stringResource(R.string.default_vocabulary_deck_name)
+    kind == "KANJI" && name == "Kanji" ->
+        stringResource(R.string.default_kanji_deck_name)
+    else -> name
+}
+
+@Composable
 private fun DecksContent(
     uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiState,
     viewModel: HomeViewModel
@@ -879,7 +903,7 @@ private fun DecksContent(
     Spacer(modifier = Modifier.height(12.dp))
     uiState.decks.forEach { deck ->
         RedButton(onClick = { viewModel.onDeckOpened(deck.id) }) {
-            Text(deck.name)
+            Text(displayedDeckName(deck.name, deck.kind))
         }
         Spacer(modifier = Modifier.height(6.dp))
     }
@@ -894,7 +918,11 @@ private fun DeckDetailContent(
     viewModel: HomeViewModel
 ) {
     val deck = uiState.decks.firstOrNull { it.id == uiState.managedDeckId }
-    Text(deck?.name ?: stringResource(R.string.manage_decks_title), style = MaterialTheme.typography.headlineSmall)
+    Text(
+        deck?.let { displayedDeckName(it.name, it.kind) }
+            ?: stringResource(R.string.manage_decks_title),
+        style = MaterialTheme.typography.headlineSmall
+    )
     Spacer(modifier = Modifier.height(12.dp))
     RedButton(onClick = viewModel::onAddManagedDeckItemClicked) {
         Text(
@@ -927,7 +955,10 @@ private fun DeckDetailContent(
                             .padding(vertical = 6.dp)
                     ) {
                         Text(entry.japanese, style = MaterialTheme.typography.titleMedium)
-                        Text("${entry.reading} · ${entry.meaningEs}")
+                        Text(
+                            "${entry.reading} · " +
+                                entry.meaningFor(uiState.appLanguage.languageTag).orEmpty()
+                        )
                     }
                 }
                 RedButton(onClick = { viewModel.onRemoveEntryFromDeck(entry) }) {
@@ -960,7 +991,10 @@ private fun DeckDetailContent(
                     if (entry.kind != "KANJI" && entry.romaji.isNotBlank()) {
                         Text("${stringResource(R.string.dictionary_romaji_label)}: ${entry.romaji}")
                     }
-                    Text("${stringResource(R.string.dictionary_meaning_label)}: ${entry.meaningEs}")
+                    Text(
+                        "${stringResource(R.string.dictionary_meaning_label)}: " +
+                            entry.meaningFor(uiState.appLanguage.languageTag).orEmpty()
+                    )
                     ManagedEntryDeckSelector(uiState, entry, viewModel)
                 }
             },
@@ -1004,7 +1038,7 @@ private fun ManagedEntryDeckSelector(
                 enabled = !alreadyAdded
             ) {
                 Text(
-                    deck.name +
+                    displayedDeckName(deck.name, deck.kind) +
                         when {
                             alreadyAdded -> " ✓"
                             selected -> " +"
@@ -1037,7 +1071,10 @@ private fun ConjugationSelectionContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Selección de conjugaciones", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                stringResource(R.string.conjugation_selection_title),
+                style = MaterialTheme.typography.headlineSmall
+            )
         }
         Spacer(modifier = Modifier.height(12.dp))
         Box(
@@ -1047,14 +1084,14 @@ private fun ConjugationSelectionContent(
                 .padding(12.dp)
         ) {
             if (uiState.conjugationForms.isEmpty()) {
-                Text("Cargando formas de conjugación...")
+                Text(stringResource(R.string.conjugation_loading))
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(uiState.conjugationForms, key = { it.selectionKey }) { form ->
                         val selected = form.selectionKey in uiState.selectedConjugationFormKeys
                         RedButton(onClick = { viewModel.onConjugationFormDetails(form) }) {
                             Text(
-                                "${form.wordClass.displayName()} - ${form.displayName}" +
+                                "${form.wordClass.localizedDisplayName()} - ${form.displayName}" +
                                     if (selected) " ✓" else ""
                             )
                         }
@@ -1079,12 +1116,12 @@ private fun ConjugationSelectionContent(
     uiState.selectedConjugationForm?.let { form ->
         AlertDialog(
             onDismissRequest = viewModel::onConjugationFormDetailsDismissed,
-            title = { Text("${form.wordClass.displayName()} - ${form.displayName}") },
+            title = { Text("${form.wordClass.localizedDisplayName()} - ${form.displayName}") },
             text = {
                 Column {
-                    Text("Uso: ${form.whenTo}")
+                    Text(stringResource(R.string.conjugation_use_label, form.whenTo))
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Como se forma: ${form.howTo}")
+                    Text(stringResource(R.string.conjugation_how_to_label, form.howTo))
                 }
             },
             confirmButton = {
@@ -1094,11 +1131,11 @@ private fun ConjugationSelectionContent(
                 }) {
                     Text(
                         if (form.formKey == "DICTIONARY") {
-                            "Siempre seleccionada"
+                            stringResource(R.string.conjugation_always_selected)
                         } else if (form.selectionKey in uiState.selectedConjugationFormKeys) {
-                            "Quitar selección"
+                            stringResource(R.string.conjugation_deselect)
                         } else {
-                            "Seleccionar"
+                            stringResource(R.string.conjugation_select)
                         }
                     )
                 }
@@ -1107,9 +1144,10 @@ private fun ConjugationSelectionContent(
     }
 }
 
-private fun String.displayName(): String = when (uppercase()) {
-    "VERB" -> "Verbo"
-    "ADJECTIVE" -> "Adjetivo"
+@Composable
+private fun String.localizedDisplayName(): String = when (uppercase()) {
+    "VERB" -> stringResource(R.string.conjugation_verb)
+    "ADJECTIVE" -> stringResource(R.string.conjugation_adjective)
     else -> this
 }
 
@@ -1174,6 +1212,31 @@ private fun SettingsContent(
     viewModel: HomeViewModel
 ) {
     Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall)
+    Spacer(modifier = Modifier.height(16.dp))
+    Text(stringResource(R.string.settings_language_title), style = MaterialTheme.typography.titleMedium)
+    var languageExpanded by remember { mutableStateOf(false) }
+    Box {
+        RedButton(onClick = { languageExpanded = true }) {
+            Text(
+                "${stringResource(R.string.settings_language)}: " +
+                    stringResource(uiState.appLanguage.labelResource())
+            )
+        }
+        DropdownMenu(
+            expanded = languageExpanded,
+            onDismissRequest = { languageExpanded = false }
+        ) {
+            AppLanguage.values().forEach { language ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(language.labelResource())) },
+                    onClick = {
+                        viewModel.onAppLanguageChanged(language)
+                        languageExpanded = false
+                    }
+                )
+            }
+        }
+    }
     Spacer(modifier = Modifier.height(16.dp))
     Text(stringResource(R.string.settings_quiz_title), style = MaterialTheme.typography.titleMedium)
     SettingSwitchRow(
@@ -1240,6 +1303,12 @@ private fun SettingsContent(
     }
 }
 
+@androidx.annotation.StringRes
+private fun AppLanguage.labelResource(): Int = when (this) {
+    AppLanguage.ENGLISH -> R.string.language_english
+    AppLanguage.SPANISH -> R.string.language_spanish
+}
+
 @Composable
 private fun SettingSwitchRow(
     label: String,
@@ -1293,7 +1362,10 @@ private fun VocabularyListContent(uiState: com.jpmigaku.app.presentation.viewmod
         items(uiState.vocabularies) { entry ->
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(text = entry.japanese, style = MaterialTheme.typography.titleMedium)
-                Text(text = "${entry.reading} · ${entry.meaningEs}")
+                Text(
+                    text = "${entry.reading} · " +
+                        entry.meaningFor(uiState.appLanguage.languageTag).orEmpty()
+                )
             }
         }
     }
@@ -1326,7 +1398,11 @@ private fun QuizModeContent(uiState: com.jpmigaku.app.presentation.viewmodel.Hom
                 Column {
                     QuizDeckSelector(uiState, viewModel)
                     Spacer(modifier = Modifier.height(12.dp))
-                    QuizModeButton(viewModel, QuizMode.CONJUGATION_STUDY, "Estudio")
+                    QuizModeButton(
+                        viewModel,
+                        QuizMode.CONJUGATION_STUDY,
+                        stringResource(R.string.quiz_study_conjugation_button)
+                    )
                     QuizModeButton(
                         viewModel,
                         QuizMode.CONJUGATION_SELECTION,
@@ -1460,7 +1536,10 @@ private fun QuizDeckSelector(
     )
     Box {
         RedButton(onClick = { expanded = true }, enabled = decks.isNotEmpty()) {
-            Text(selectedDeck?.name ?: stringResource(R.string.quiz_deck_select_hint))
+            Text(
+                selectedDeck?.let { displayedDeckName(it.name, it.kind) }
+                    ?: stringResource(R.string.quiz_deck_select_hint)
+            )
         }
         DropdownMenu(
             expanded = expanded,
@@ -1468,7 +1547,7 @@ private fun QuizDeckSelector(
         ) {
             decks.forEach { deck ->
                 DropdownMenuItem(
-                    text = { Text(deck.name) },
+                    text = { Text(displayedDeckName(deck.name, deck.kind)) },
                     onClick = {
                         viewModel.onQuizDeckSelected(deck.id)
                         expanded = false
@@ -1510,13 +1589,19 @@ private fun SearchContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeU
     Spacer(modifier = Modifier.height(12.dp))
 
     if (uiState.searchResults.isNotEmpty()) {
-        Text(text = "${uiState.searchResults.size} resultados", style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = stringResource(R.string.quiz_search_results, uiState.searchResults.size),
+            style = MaterialTheme.typography.bodySmall
+        )
         Spacer(modifier = Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(uiState.searchResults) { entry ->
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(text = entry.japanese, style = MaterialTheme.typography.titleMedium)
-                    Text(text = "${entry.reading} · ${entry.meaningEs}")
+                    Text(
+                        text = "${entry.reading} · " +
+                            entry.meaningFor(uiState.appLanguage.languageTag).orEmpty()
+                    )
                 }
             }
         }
@@ -1694,7 +1779,7 @@ private fun QuizContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiS
     )
     Spacer(modifier = Modifier.height(8.dp))
     Text(
-        "Preguntas restantes: ${uiState.quizQuestionsRemaining}",
+        stringResource(R.string.quiz_questions_remaining, uiState.quizQuestionsRemaining),
         color = Color.Black,
         style = MaterialTheme.typography.bodyMedium
     )
@@ -1716,7 +1801,9 @@ private fun QuizContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiS
                             quizMode = uiState.quizMode,
                             entries = uiState.vocabularies,
                             showKana = uiState.showKanaInVocabulary,
-                            showRomaji = uiState.showRomaji
+                            showRomaji = uiState.showRomaji,
+                            furiganaLabel = stringResource(R.string.furigana_label),
+                            romajiLabel = stringResource(R.string.romaji_label)
                         )
                     )
                 }
@@ -1726,7 +1813,7 @@ private fun QuizContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiS
 
         uiState.quizMode.isStudyMode() -> {
             RedButton(onClick = viewModel::onSubmitQuizAnswer) {
-                Text("Siguiente")
+                Text(stringResource(R.string.quiz_next_button))
             }
         }
 
@@ -1749,79 +1836,105 @@ private fun QuizContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiS
     uiState.quizFeedback?.let { Text(it) }
 }
 
+@Composable
 private fun buildQuizCardText(
     uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiState
 ): AnnotatedString {
     val entry = requireNotNull(uiState.quizEntry)
+    val languageTag = uiState.appLanguage.languageTag
+    val meaningLanguage = stringResource(uiState.appLanguage.labelResource())
+    val prompts = QuizPromptStrings(
+        translateToMeaning = stringResource(R.string.quiz_prompt_translate_to_meaning, meaningLanguage),
+        meaningToJapanese = stringResource(R.string.quiz_prompt_meaning_to_japanese),
+        study = stringResource(R.string.quiz_prompt_study),
+        studyKanji = stringResource(R.string.quiz_prompt_study_kanji),
+        selectMeaning = stringResource(R.string.quiz_prompt_select_meaning),
+        selectKanji = stringResource(R.string.quiz_prompt_select_kanji),
+        selectReading = stringResource(R.string.quiz_prompt_select_reading),
+        findKanji = stringResource(R.string.quiz_prompt_find_kanji),
+        studyConjugation = stringResource(R.string.quiz_prompt_study_conjugation),
+        conjugate = stringResource(R.string.quiz_prompt_conjugate),
+        noReading = stringResource(R.string.quiz_no_reading),
+        formLabel = stringResource(R.string.quiz_form_label),
+        jmdictLabel = stringResource(R.string.quiz_jmdict_label)
+    )
     return buildAnnotatedString {
         when (uiState.quizMode) {
             QuizMode.JAPANESE_TO_SPANISH -> {
-                append("Traduce al espanol:")
+                append(prompts.translateToMeaning)
                 appendQuizEntry(entry)
                 if (uiState.showKanjiMeaning && entry.kind == "KANJI") {
-                    appendQuizMeaning(entry)
+                    appendQuizMeaning(entry, languageTag)
                 }
             }
 
             QuizMode.JAPANESE_TO_SPANISH_SELECTION,
             QuizMode.JAPANESE_TO_SPANISH_WRITTEN -> {
-                append("Traduce al espanol:")
+                append(prompts.translateToMeaning)
                 appendQuizEntry(entry)
             }
 
             QuizMode.SPANISH_TO_JAPANESE,
             QuizMode.SPANISH_TO_JAPANESE_SELECTION,
             QuizMode.SPANISH_TO_JAPANESE_WRITTEN -> {
-                append("Traduce al japones: ${entry.meaningEs}")
+                append(prompts.meaningToJapanese)
+                append("\n")
+                append(entry.meaningFor(languageTag).orEmpty())
             }
 
             QuizMode.STUDY -> {
-                append("Estudia:")
-                appendQuizEntry(entry, includeMeaning = true)
+                append(prompts.study)
+                appendQuizEntry(entry, includeMeaning = true, languageTag = languageTag)
             }
 
             QuizMode.KANJI_STUDY -> {
-                append("Estudia kanji:")
+                append(prompts.studyKanji)
                 appendQuizEntry(entry)
-                if (uiState.showKanjiMeaning) appendQuizMeaning(entry)
+                if (uiState.showKanjiMeaning) appendQuizMeaning(entry, languageTag)
             }
 
             QuizMode.KANJI_TO_SPANISH_SELECTION -> {
-                append("Selecciona el significado:")
+                append(prompts.selectMeaning)
                 appendQuizEntry(entry)
-                if (uiState.showKanjiMeaning) appendQuizMeaning(entry)
+                if (uiState.showKanjiMeaning) appendQuizMeaning(entry, languageTag)
             }
 
             QuizMode.SPANISH_TO_KANJI_SELECTION -> {
-                append("Selecciona el kanji: ${entry.meaningEs}")
+                append(prompts.selectKanji)
+                append("\n")
+                append(entry.meaningFor(languageTag).orEmpty())
             }
 
             QuizMode.KANJI_TO_READINGS_SELECTION -> {
-                append("Selecciona la lectura:")
+                append(prompts.selectReading)
                 appendQuizKanji(entry)
-                if (uiState.showKanjiMeaning) appendQuizMeaning(entry)
+                if (uiState.showKanjiMeaning) appendQuizMeaning(entry, languageTag)
             }
 
             QuizMode.READINGS_TO_KANJI_SELECTION -> {
-                append("Selecciona el kanji:")
-                appendQuizReadings(entry)
-                if (uiState.showKanjiMeaning) appendQuizMeaning(entry)
+                append(prompts.selectKanji)
+                appendQuizReadings(entry, prompts.noReading)
+                if (uiState.showKanjiMeaning) appendQuizMeaning(entry, languageTag)
             }
 
             QuizMode.FIND_KANJI_SELECTION -> {
-                append("Encuentra el kanji:")
+                append(prompts.findKanji)
                 uiState.quizKanjiQuestion?.let(::appendKanjiQuizQuestion)
             }
 
             QuizMode.CONJUGATION_STUDY -> {
-                append("Estudia conjugación:")
-                uiState.quizConjugationQuestion?.let(::appendConjugationQuizQuestion)
+                append(prompts.studyConjugation)
+                uiState.quizConjugationQuestion?.let {
+                    appendConjugationQuizQuestion(it, languageTag, prompts)
+                }
             }
 
             QuizMode.CONJUGATION_SELECTION,
             QuizMode.CONJUGATION_WRITTEN -> {
-                append("Conjuga:")
-                uiState.quizConjugationQuestion?.let(::appendConjugationQuizPrompt)
+                append(prompts.conjugate)
+                uiState.quizConjugationQuestion?.let {
+                    appendConjugationQuizPrompt(it, languageTag, prompts)
+                }
             }
 
             QuizMode.NUMBERS_STUDY,
@@ -1834,7 +1947,9 @@ private fun buildQuizCardText(
 }
 
 private fun AnnotatedString.Builder.appendConjugationQuizQuestion(
-    question: com.jpmigaku.app.domain.model.ConjugationQuizQuestion
+    question: com.jpmigaku.app.domain.model.ConjugationQuizQuestion,
+    languageTag: String,
+    prompts: QuizPromptStrings
 ) {
     withStyle(SpanStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold)) {
         append("\n")
@@ -1845,16 +1960,19 @@ private fun AnnotatedString.Builder.appendConjugationQuizQuestion(
         append("\n")
         append(question.vocabularyEntry.reading)
         append("\n")
-        append(question.vocabularyEntry.meaningEs)
+        append(question.vocabularyEntry.meaningFor(languageTag).orEmpty())
         append("\n")
+        append("${prompts.formLabel}: ")
         append("${question.formDisplayName}: ${question.conjugatedText}")
         append("\n")
-        append("JMdict: ${question.classificationTag}")
+        append("${prompts.jmdictLabel}: ${question.classificationTag}")
     }
 }
 
 private fun AnnotatedString.Builder.appendConjugationQuizPrompt(
-    question: com.jpmigaku.app.domain.model.ConjugationQuizQuestion
+    question: com.jpmigaku.app.domain.model.ConjugationQuizQuestion,
+    languageTag: String,
+    prompts: QuizPromptStrings
 ) {
     withStyle(SpanStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold)) {
         append("\n")
@@ -1864,11 +1982,11 @@ private fun AnnotatedString.Builder.appendConjugationQuizPrompt(
         append("\n")
         append(question.vocabularyEntry.reading)
         append("\n")
-        append(question.vocabularyEntry.meaningEs)
+        append(question.vocabularyEntry.meaningFor(languageTag).orEmpty())
         append("\n")
-        append("Forma: ${question.formDisplayName}")
+        append("${prompts.formLabel}: ${question.formDisplayName}")
         append("\n")
-        append("JMdict: ${question.classificationTag}")
+        append("${prompts.jmdictLabel}: ${question.classificationTag}")
     }
 }
 
@@ -1890,7 +2008,8 @@ private fun AnnotatedString.Builder.appendKanjiQuizQuestion(question: KanjiQuizQ
 
 private fun AnnotatedString.Builder.appendQuizEntry(
     entry: VocabularyEntry,
-    includeMeaning: Boolean = false
+    includeMeaning: Boolean = false,
+    languageTag: String = "es"
 ) {
     appendQuizKanji(entry)
     if (entry.reading.isNotBlank()) {
@@ -1899,7 +2018,7 @@ private fun AnnotatedString.Builder.appendQuizEntry(
             append(entry.reading)
         }
     }
-    if (includeMeaning) appendQuizMeaning(entry)
+    if (includeMeaning) appendQuizMeaning(entry, languageTag)
 }
 
 private fun AnnotatedString.Builder.appendQuizKanji(entry: VocabularyEntry) {
@@ -1914,19 +2033,41 @@ private fun AnnotatedString.Builder.appendQuizKanji(entry: VocabularyEntry) {
     }
 }
 
-private fun AnnotatedString.Builder.appendQuizReadings(entry: VocabularyEntry) {
+private fun AnnotatedString.Builder.appendQuizReadings(
+    entry: VocabularyEntry,
+    noReadingLabel: String
+) {
     withStyle(SpanStyle(fontSize = 24.sp)) {
         append("\n")
-        append(entry.reading.ifBlank { "Sin lectura registrada" })
+        append(entry.reading.ifBlank { noReadingLabel })
     }
 }
 
-private fun AnnotatedString.Builder.appendQuizMeaning(entry: VocabularyEntry) {
+private fun AnnotatedString.Builder.appendQuizMeaning(
+    entry: VocabularyEntry,
+    languageTag: String
+) {
     withStyle(SpanStyle(fontSize = 24.sp)) {
         append("\n")
-        append(entry.meaningEs)
+        append(entry.meaningFor(languageTag).orEmpty())
     }
 }
+
+private data class QuizPromptStrings(
+    val translateToMeaning: String,
+    val meaningToJapanese: String,
+    val study: String,
+    val studyKanji: String,
+    val selectMeaning: String,
+    val selectKanji: String,
+    val selectReading: String,
+    val findKanji: String,
+    val studyConjugation: String,
+    val conjugate: String,
+    val noReading: String,
+    val formLabel: String,
+    val jmdictLabel: String
+)
 
 private fun QuizMode.usesSelectionOptions(): Boolean = when (this) {
     QuizMode.JAPANESE_TO_SPANISH_SELECTION,

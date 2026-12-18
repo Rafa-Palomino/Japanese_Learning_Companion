@@ -32,6 +32,31 @@ interface StudyCardDao {
     @Query(
         """
         SELECT * FROM study_cards
+        WHERE sourceProvider IN ('jmdict', 'kanjidic2')
+        ORDER BY id
+        """
+    )
+    suspend fun getDictionaryCards(): List<StudyCardEntity>
+
+    @Query(
+        """
+        UPDATE study_cards
+        SET displayJapanese = :displayJapanese, updatedAt = :updatedAt
+        WHERE kind = 'VOCABULARY'
+          AND sourceProvider = 'jmdict'
+          AND sourceKey = :sequenceId
+          AND displayJapanese != :displayJapanese
+        """
+    )
+    suspend fun updateJmdictWrittenForms(
+        sequenceId: String,
+        displayJapanese: String,
+        updatedAt: Long
+    )
+
+    @Query(
+        """
+        SELECT * FROM study_cards
         WHERE suspended = 0
           AND (:kind IS NULL OR kind = :kind)
           AND (

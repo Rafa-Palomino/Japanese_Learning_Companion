@@ -3,6 +3,7 @@ package com.jpmigaku.app.di
 import android.content.Context
 import androidx.room.Room
 import com.jpmigaku.app.data.local.DictionaryCatalogDatabase
+import com.jpmigaku.app.data.local.DictionaryCatalogMigrations
 import com.jpmigaku.app.data.local.DatabaseMigrations
 import com.jpmigaku.app.data.local.JPMigakuDatabase
 import com.jpmigaku.app.data.repository.DeckRepository
@@ -37,6 +38,7 @@ object AppModule {
             .addMigrations(DatabaseMigrations.MIGRATION_2_3)
             .addMigrations(DatabaseMigrations.MIGRATION_3_4)
             .addMigrations(DatabaseMigrations.MIGRATION_4_5)
+            .addMigrations(DatabaseMigrations.MIGRATION_5_6)
             .build()
     }
 
@@ -47,7 +49,9 @@ object AppModule {
             context,
             DictionaryCatalogDatabase::class.java,
             "jpmigaku-dictionary.db"
-        ).build()
+        )
+            .addMigrations(DictionaryCatalogMigrations.MIGRATION_1_2)
+            .build()
     }
 
     @Provides

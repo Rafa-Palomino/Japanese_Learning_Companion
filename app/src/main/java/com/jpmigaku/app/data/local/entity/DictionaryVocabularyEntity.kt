@@ -1,5 +1,6 @@
 package com.jpmigaku.app.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -19,5 +20,7 @@ data class DictionaryVocabularyEntity(
     val romaji: String,
     val spanishGlosses: String,
     val englishGlosses: String,
-    val partsOfSpeech: String
+    val partsOfSpeech: String,
+    @ColumnInfo(defaultValue = "''")
+    val writtenForms: String = ""
 )

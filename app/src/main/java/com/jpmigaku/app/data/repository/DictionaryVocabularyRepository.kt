@@ -27,9 +27,13 @@ class RoomDictionaryVocabularyRepository @Inject constructor(
         dao.findExact(japanese.trim(), reading.trim()).map { it.toDomain() }
 
     private fun DictionaryVocabularyEntity.toDomain(): DictionaryVocabulary {
-        val spanish = spanishGlosses.split(LIST_SEPARATOR).firstOrNull(String::isNotBlank)
-        val english = englishGlosses.split(LIST_SEPARATOR).firstOrNull(String::isNotBlank)
+        val spanish = spanishGlosses.allMeaningsOrNull()
+        val english = englishGlosses.allMeaningsOrNull()
         val meaning = spanish ?: english.orEmpty()
+        val meaningsByLocale = buildMap {
+            spanish?.let { put("es", it) }
+            english?.let { put("en", it) }
+        }
         return DictionaryVocabulary(
             sequenceId = sequenceId,
             japanese = japanese,
@@ -39,11 +43,24 @@ class RoomDictionaryVocabularyRepository @Inject constructor(
             isEnglishFallback = spanish == null && english != null,
             partsOfSpeech = partsOfSpeech.split(LIST_SEPARATOR)
                 .filter(String::isNotBlank)
+                .distinct(),
+            meaningsByLocale = meaningsByLocale,
+            writtenForms = writtenForms.split(LIST_SEPARATOR)
+                .filter(String::isNotBlank)
                 .distinct()
+                .ifEmpty { listOf(japanese) }
         )
     }
 
+    private fun String.allMeaningsOrNull(): String? =
+        split(LIST_SEPARATOR)
+            .filter(String::isNotBlank)
+            .distinct()
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(MEANING_DISPLAY_SEPARATOR)
+
     private companion object {
         const val LIST_SEPARATOR = "\u001F"
+        const val MEANING_DISPLAY_SEPARATOR = "; "
     }
 }

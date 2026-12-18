@@ -17,6 +17,9 @@ interface DictionaryKanjiDao {
     @Query("DELETE FROM dictionary_kanji")
     suspend fun deleteAll()
 
+    @Query("SELECT * FROM dictionary_kanji WHERE character = :character LIMIT 1")
+    suspend fun findByCharacter(character: String): DictionaryKanjiEntity?
+
     @Query(
         """
         SELECT * FROM dictionary_kanji

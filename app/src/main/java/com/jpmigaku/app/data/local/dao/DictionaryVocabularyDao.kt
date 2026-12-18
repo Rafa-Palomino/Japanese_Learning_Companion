@@ -14,6 +14,9 @@ interface DictionaryVocabularyDao {
     @Query("SELECT COUNT(*) FROM dictionary_vocabulary")
     suspend fun count(): Int
 
+    @Query("SELECT writtenForms FROM dictionary_vocabulary ORDER BY sequenceId LIMIT 1")
+    suspend fun firstWrittenForms(): String?
+
     @Query("DELETE FROM dictionary_vocabulary")
     suspend fun deleteAll()
 
@@ -21,6 +24,7 @@ interface DictionaryVocabularyDao {
         """
         SELECT * FROM dictionary_vocabulary
         WHERE japanese LIKE '%' || :query || '%'
+           OR writtenForms LIKE '%' || :query || '%'
            OR reading LIKE '%' || :query || '%'
            OR romaji LIKE '%' || :query || '%'
            OR spanishGlosses LIKE '%' || :query || '%'
@@ -28,12 +32,14 @@ interface DictionaryVocabularyDao {
         ORDER BY
             CASE
                 WHEN japanese = :query
+                  OR writtenForms = :query
                   OR reading = :query
                   OR romaji = :query COLLATE NOCASE
                   OR spanishGlosses = :query COLLATE NOCASE
                   OR englishGlosses = :query COLLATE NOCASE
                 THEN 0
                 WHEN japanese LIKE :query || '%'
+                  OR writtenForms LIKE :query || '%'
                   OR reading LIKE :query || '%'
                   OR romaji LIKE :query || '%' COLLATE NOCASE
                   OR spanishGlosses LIKE :query || '%' COLLATE NOCASE
@@ -43,6 +49,7 @@ interface DictionaryVocabularyDao {
             END,
             MIN(
                 CASE WHEN japanese LIKE '%' || :query || '%' THEN LENGTH(japanese) ELSE 2147483647 END,
+                CASE WHEN writtenForms LIKE '%' || :query || '%' THEN LENGTH(writtenForms) ELSE 2147483647 END,
                 CASE WHEN reading LIKE '%' || :query || '%' THEN LENGTH(reading) ELSE 2147483647 END,
                 CASE WHEN romaji LIKE '%' || :query || '%' COLLATE NOCASE THEN LENGTH(romaji) ELSE 2147483647 END,
                 CASE WHEN spanishGlosses LIKE '%' || :query || '%' COLLATE NOCASE THEN LENGTH(spanishGlosses) ELSE 2147483647 END,
@@ -66,7 +73,11 @@ interface DictionaryVocabularyDao {
     @Query(
         """
         SELECT * FROM dictionary_vocabulary
-        WHERE japanese = :japanese
+        WHERE (
+            japanese = :japanese
+            OR (char(31) || writtenForms || char(31)) LIKE
+                '%' || char(31) || :japanese || char(31) || '%'
+        )
           AND (:reading = '' OR reading = :reading)
         ORDER BY sequenceId
         """

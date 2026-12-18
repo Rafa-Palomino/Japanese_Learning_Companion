@@ -1,0 +1,33 @@
+word_class,form_key,display_name,when_to,how_to
+VERB,DICTIONARY,Dictionary,Base verb form,"v1: stem + る; v5u: stem + う; v5k: stem + く; v5g: stem + ぐ; v5s: stem + す; v5t: stem + つ; v5n: stem + ぬ; v5b: stem + ぶ; v5m: stem + む; vk/vs/vz: irregular forms"
+VERB,NEGATIVE,Negative,Expresses negation,"v1: stem + ない; v5u: う→わ + ない; v5k: く→か + ない; v5g: ぐ→が + ない; v5s: す→さ + ない; v5t: つ→た + ない; v5n: ぬ→な + ない; v5b: ぶ→ば + ない; v5m: む→ま + ない"
+VERB,PAST,Past,Expresses a past action,"v1: stem + た; v5u: う→った; v5k: く→いた; v5g: ぐ→いだ; v5s: す→した; v5t: つ→った; v5n: ぬ→んだ; v5b: ぶ→んだ; v5m: む→んだ"
+VERB,PAST_NEGATIVE,Past negative,Expresses an action that did not happen,Negative form + かった
+VERB,MASU,Polite,Polite affirmative form,"v1: stem + ます; v5u: う→い + ます; v5k: く→き + ます; v5g: ぐ→ぎ + ます; v5s: す→し + ます; v5t: つ→ち + ます; v5n: ぬ→に + ます; v5b: ぶ→び + ます; v5m: む→み + ます"
+VERB,MASEN,Polite negative,Polite negative form,Polite form + ません
+VERB,MASHITA,Polite past,Polite past form,Polite form + ました
+VERB,MASEN_DESHITA,Polite past negative,Polite negative past form,Polite form + ませんでした
+VERB,TE,Te-form,Connects actions and expresses requests or states,"v1: stem + て; v5u: う→って; v5k: く→いて; v5g: ぐ→いで; v5s: す→して; v5t: つ→って; v5n: ぬ→んで; v5b: ぶ→んで; v5m: む→んで"
+VERB,NAIDE,Negative te-form,Indicates doing something without doing another action,Negative form + で
+VERB,VOLITIONAL,Volitional,Expresses intention or a suggestion,"v1: stem + よう; v5u: う→おう; v5k: く→こう; v5g: ぐ→ごう; v5s: す→そう; v5t: つ→とう; v5n: ぬ→のう; v5b: ぶ→ぼう; v5m: む→もう"
+VERB,IMPERATIVE,Imperative,Expresses a direct command,"v1: stem + ろ; v5u: う→え; v5k: く→け; v5g: ぐ→げ; v5s: す→せ; v5t: つ→て; v5n: ぬ→ね; v5b: ぶ→べ; v5m: む→め"
+VERB,IMPERATIVE_NEGATIVE,Negative imperative,Prohibits an action,Dictionary form + な
+VERB,POTENTIAL,Potential,Expresses ability or possibility,"v1: stem + られる; v5u: う→える; v5k: く→ける; v5g: ぐ→げる; v5s: す→せる; v5t: つ→てる; v5n: ぬ→ねる; v5b: ぶ→べる; v5m: む→める"
+VERB,POTENTIAL_NEGATIVE,Potential negative,Expresses inability or impossibility,Potential form + ない
+VERB,PASSIVE,Passive,Expresses an action received by the subject,"v1: stem + られる; v5u: う→われる; v5k: く→かれる; v5g: ぐ→がれる; v5s: す→される; v5t: つ→たれる; v5n: ぬ→なれる; v5b: ぶ→ばれる; v5m: む→まれる"
+VERB,PASSIVE_NEGATIVE,Passive negative,Expresses an action not received,Passive form + ない
+VERB,CAUSATIVE,Causative,Expresses making or allowing someone to do something,"v1: stem + させる; v5u: う→わせる; v5k: く→かせる; v5g: ぐ→がせる; v5s: す→させる; v5t: つ→たせる; v5n: ぬ→なせる; v5b: ぶ→ばせる; v5m: む→ませる"
+VERB,CAUSATIVE_NEGATIVE,Causative negative,Expresses not making or allowing someone to do something,Causative form + ない
+VERB,CAUSATIVE_PASSIVE,Causative-passive,Expresses being forced to do something,"v1: stem + させられる; v5u: う→わせられる; v5k: く→かせられる; v5g: ぐ→がせられる; v5s: す→させられる; v5t: つ→たせられる; v5n: ぬ→なせられる; v5b: ぶ→ばせられる; v5m: む→ませられる"
+VERB,CONDITIONAL_BA,Conditional ～ば,Expresses a condition such as if or when,"v1: る→れば; v5u: う→えば; v5k: く→けば; v5g: ぐ→げば; v5s: す→せば; v5t: つ→てば; v5n: ぬ→ねば; v5b: ぶ→べば; v5m: む→めば"
+VERB,CONDITIONAL_TARA,Conditional ～たら,Expresses a condition or a subsequent action,Past form + ら
+VERB,CONDITIONAL_NARA,Conditional ～なら,Expresses a condition based on a situation or assumption,Dictionary form + なら
+VERB,CONCESSIVE_TEMO,Concessive ～ても,Means even if or although,Te-form + も
+ADJECTIVE,DICTIONARY,Dictionary,Base adjective form,"い-adjective: placed before a noun; な-adjective: adjective + な + noun"
+ADJECTIVE,NEGATIVE,Negative,Expresses negation,"い-adjective: い→くない; な-adjective: + ではない"
+ADJECTIVE,PAST,Past,Expresses a past state,"い-adjective: い→かった; な-adjective: + だった"
+ADJECTIVE,PAST_NEGATIVE,Past negative,Expresses a state that was not the case,"い-adjective: い→くなかった; な-adjective: + ではなかった"
+ADJECTIVE,NEGATIVE_FORMAL,Polite negative,Expresses negation in formal language,"い-adjective: い→くありません; な-adjective: + ではありません"
+ADJECTIVE,PAST_FORMAL,Polite past,Expresses a past state in formal language,"い-adjective: い→かったです; な-adjective: + でした"
+ADJECTIVE,PAST_NEGATIVE_FORMAL,Polite past negative,Expresses a state that was not the case in formal language,"い-adjective: い→くありませんでした; な-adjective: + ではありませんでした"
+ADJECTIVE,TE,Te-form,Grammatically connects two or more adjectives,"い-adjective: い→くて; な-adjective: + で"

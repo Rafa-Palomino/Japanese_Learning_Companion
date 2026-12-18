@@ -13,7 +13,9 @@ class QuizOptionDisplayTest {
             quizMode = QuizMode.SPANISH_TO_JAPANESE_SELECTION,
             entries = listOf(kanjiEntry, vocabularyEntry),
             showKana = true,
-            showRomaji = true
+            showRomaji = true,
+            furiganaLabel = "Furigana",
+            romajiLabel = "Romaji"
         )
 
         assertEquals("生\nFurigana: せい\nRomaji: sei", formatted)
@@ -26,7 +28,9 @@ class QuizOptionDisplayTest {
             quizMode = QuizMode.SPANISH_TO_KANJI_SELECTION,
             entries = listOf(vocabularyEntry, kanjiEntry),
             showKana = true,
-            showRomaji = false
+            showRomaji = false,
+            furiganaLabel = "Furigana",
+            romajiLabel = "Romaji"
         )
 
         assertEquals("生\nOn: セイ\nKun: い.きる", formatted)

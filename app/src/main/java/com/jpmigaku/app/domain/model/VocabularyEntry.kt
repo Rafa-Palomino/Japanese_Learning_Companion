@@ -16,5 +16,26 @@ data class VocabularyEntry(
     val reviewCount: Int = 0,
     val sourceProvider: String = "manual",
     val sourceKey: String = "",
-    val sourceVersion: String = ""
-)
+    val sourceVersion: String = "",
+    val meaningsByLocale: Map<String, String> = mapOf("es" to meaningEs)
+) {
+    fun acceptableJapaneseForms(): List<String> {
+        if (!sourceProvider.equals("jmdict", ignoreCase = true)) return listOf(japanese)
+        return japanese.split(JM_DICT_WRITTEN_FORM_DISPLAY_SEPARATOR)
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .ifEmpty { listOf(japanese) }
+    }
+
+    fun acceptsJapaneseAnswer(answer: String): Boolean {
+        val normalizedAnswer = answer.trim()
+        return normalizedAnswer == japanese || normalizedAnswer in acceptableJapaneseForms()
+    }
+
+    fun meaningFor(languageTag: String): String? {
+        val language = languageTag.substringBefore('-').lowercase()
+        return meaningsByLocale[languageTag]
+            ?: meaningsByLocale[language]
+            ?: if (language != "en") meaningsByLocale["en"] else null
+    }
+}

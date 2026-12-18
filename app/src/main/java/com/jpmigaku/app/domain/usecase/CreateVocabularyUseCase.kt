@@ -20,20 +20,28 @@ class CreateVocabularyUseCase @Inject constructor(
         romaji: String = "",
         jlptLevel: String = "",
         sourceSnapshot: String? = null,
-        deckIds: List<String> = emptyList()
+        deckIds: List<String> = emptyList(),
+        meaningEn: String? = null
     ): VocabularyEntry {
         val normalizedJapanese = japanese.trim()
         val normalizedReading = reading.trim()
-        val normalizedMeaning = meaningEs.trim()
+        val normalizedSpanishMeaning = meaningEs.trim()
+        val normalizedEnglishMeaning = meaningEn.orEmpty().trim()
 
         require(normalizedJapanese.isNotEmpty()) { "La palabra japonesa no puede estar vacía" }
-        require(normalizedMeaning.isNotEmpty()) { "El significado no puede estar vacío" }
+        require(normalizedSpanishMeaning.isNotEmpty() || normalizedEnglishMeaning.isNotEmpty()) {
+            "El significado no puede estar vacío"
+        }
+        val meaningsByLocale = buildMap {
+            if (normalizedSpanishMeaning.isNotEmpty()) put("es", normalizedSpanishMeaning)
+            if (normalizedEnglishMeaning.isNotEmpty()) put("en", normalizedEnglishMeaning)
+        }
 
         val entry = VocabularyEntry(
             id = UUID.randomUUID().toString(),
             japanese = normalizedJapanese,
             reading = normalizedReading.ifEmpty { normalizedJapanese },
-            meaningEs = normalizedMeaning,
+            meaningEs = normalizedSpanishMeaning.ifEmpty { normalizedEnglishMeaning },
             kind = kind,
             romaji = romaji,
             jlptLevel = jlptLevel,
@@ -53,7 +61,8 @@ class CreateVocabularyUseCase @Inject constructor(
             deckIds = deckIds,
             romaji = romaji,
             jlptLevel = jlptLevel,
-            sourceSnapshot = sourceSnapshot
+            sourceSnapshot = sourceSnapshot,
+            meaningsByLocale = meaningsByLocale
         )
     }
 }

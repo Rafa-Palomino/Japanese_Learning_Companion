@@ -17,8 +17,8 @@ android {
         applicationId = "com.jpmigaku.app"
         minSdk = 32
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.5 (beta)"
+        versionCode = 4
+        versionName = "0.4.1 (beta)"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -51,6 +51,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.activity:activity-compose:1.9.0")

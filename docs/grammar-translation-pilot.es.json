@@ -1,0 +1,139 @@
+{
+  "metadata": {
+    "schema_version": 2,
+    "source_repository": "https://github.com/jkindrix/japanese-language-data",
+    "source_file": "grammar-curated/n5.json",
+    "source_license": "CC BY-SA 4.0",
+    "attribution": "Japanese Language Data, Justin Kindrix y colaboradores",
+    "locale_key_format": "BCP-47 language tags; the locale map is not restricted to a fixed language enum.",
+    "translation_coverage": {
+      "es": {
+        "jlpt_level": "N5",
+        "translated_rule_count": 8,
+        "source_level_rule_count": 77,
+        "status": "draft_pending_user_review",
+        "scope_note": "Piloto de las primeras ocho entradas N5; no representa una traducción completa del nivel ni del dataset."
+      }
+    }
+  },
+  "rule_translations": [
+    {
+      "rule_id": "desu-polite-copula",
+      "translations": {
+        "es": {
+          "pattern": "Sustantivo + です",
+          "meaning": "ser/estar (cópula cortés)",
+          "meaning_detailed": "です une el sujeto con un predicado nominal o con un adjetivo-na y es la forma cortés de だ. Aparece al final de las oraciones corteses y es una de las expresiones más características del habla cortés japonesa. です no se conjuga como un verbo; el tiempo y la negación se expresan mediante formas auxiliares como でした, ではありません y ではありませんでした.",
+          "formation": "Sustantivo o adjetivo-na + です",
+          "formation_notes": [
+            "A menudo aparece después de adjetivos-i (por ejemplo, 高いです) como marcador de cortesía, aunque en ese uso no funciona estrictamente como cópula.",
+            "La forma simple equivalente es だ. En el habla informal femenina y de género neutro, a menudo se omite al final de una oración independiente."
+          ]
+        }
+      }
+    },
+    {
+      "rule_id": "da-plain-copula",
+      "translations": {
+        "es": {
+          "pattern": "Sustantivo + だ",
+          "meaning": "ser/estar (cópula de forma simple)",
+          "meaning_detailed": "だ es la forma simple de la cópula. Se usa en el habla informal, en la escritura y antes de construcciones gramaticales que requieren la forma simple, por ejemplo, antes de と en una cita o de から al dar una razón. En el habla informal femenina y de género neutro, a menudo se omite だ al final de una oración independiente.",
+          "formation": "Sustantivo o adjetivo-na + だ",
+          "formation_notes": [
+            "Omitir だ al final de una oración es frecuente en el habla informal femenina y de género neutro.",
+            "Ante determinadas partículas y marcadores gramaticales, だ es obligatorio aunque normalmente se omita al final de la oración."
+          ]
+        }
+      }
+    },
+    {
+      "rule_id": "deshita-past-polite-copula",
+      "translations": {
+        "es": {
+          "pattern": "Sustantivo + でした",
+          "meaning": "era/fue/estaba (cópula cortés de pasado)",
+          "meaning_detailed": "でした es la forma cortés de pasado de la cópula y se usa para afirmar que algo era o fue algo en el pasado. Es el equivalente en pasado de です y se aplica a sustantivos y adjetivos-na.",
+          "formation": "Sustantivo o adjetivo-na + でした",
+          "formation_notes": [
+            "Con adjetivos-i no se usa でした: se usa かったです (por ejemplo, 高かったです, no 高いでした)."
+          ]
+        }
+      }
+    },
+    {
+      "rule_id": "dewa-arimasen-negative-polite-copula",
+      "translations": {
+        "es": {
+          "pattern": "Sustantivo + ではありません",
+          "meaning": "no ser/estar (cópula cortés negativa)",
+          "meaning_detailed": "ではありません es la forma cortés negativa de la cópula y se usa para negar que algo sea o esté de cierta manera. La contracción じゃありません mantiene la cortesía y es más habitual en un habla cortés informal; じゃないです también es frecuente. Las formas simples equivalentes son ではない y じゃない.",
+          "formation": "Sustantivo o adjetivo-na + ではありません",
+          "formation_notes": [
+            "じゃありません es una contracción coloquial que sigue siendo cortés; ambas formas son aceptables en el habla cortés.",
+            "La forma negativa de pasado es ではありませんでした (o じゃありませんでした)."
+          ]
+        }
+      }
+    },
+    {
+      "rule_id": "masu-polite-verb",
+      "translations": {
+        "es": {
+          "pattern": "Tema verbal + ます",
+          "meaning": "terminación verbal cortés de no pasado",
+          "meaning_detailed": "ます es la terminación verbal cortés de no pasado. Todos los verbos japoneses pueden adoptar la forma ます al añadir esta terminación al tema verbal. Se usa al hablar cortésmente con desconocidos, clientes, docentes y en contextos laborales. Según el contexto, expresa tanto presente como futuro.",
+          "formation": "Verbos ichidan: quitar る y añadir ます (食べる → 食べます). Verbos godan: cambiar la última kana de la fila う por la kana correspondiente de la fila い y añadir ます (行く → 行きます, 話す → 話します).",
+          "formation_notes": [
+            "Verbos irregulares: する → します, くる → きます.",
+            "La forma ます puede expresar presente o futuro; el contexto permite distinguirlos.",
+            "La forma simple equivalente es la forma de diccionario (食べる, 行く)."
+          ]
+        }
+      }
+    },
+    {
+      "rule_id": "mashita-polite-past-verb",
+      "translations": {
+        "es": {
+          "pattern": "Tema verbal + ました",
+          "meaning": "terminación verbal cortés de pasado",
+          "meaning_detailed": "ました es la forma cortés de pasado de un verbo. Expresa que una acción ocurrió o se completó en el pasado y sustituye a ます en el tema verbal.",
+          "formation": "Usar el mismo tema verbal que con ます y añadir ました en lugar de ます.",
+          "formation_notes": [
+            "Se usa tanto para acontecimientos puntuales del pasado como para acciones completadas."
+          ]
+        }
+      }
+    },
+    {
+      "rule_id": "masen-polite-negative-verb",
+      "translations": {
+        "es": {
+          "pattern": "Tema verbal + ません",
+          "meaning": "terminación verbal cortés negativa de no pasado",
+          "meaning_detailed": "ません es la forma cortés negativa de no pasado de un verbo. Expresa que una acción no se está realizando o que no se realizará.",
+          "formation": "Usar el mismo tema verbal que con ます y añadir ません en lugar de ます.",
+          "formation_notes": [
+            "Puede significar tanto «no hago» como «no haré»."
+          ]
+        }
+      }
+    },
+    {
+      "rule_id": "masendeshita-polite-past-negative-verb",
+      "translations": {
+        "es": {
+          "pattern": "Tema verbal + ませんでした",
+          "meaning": "terminación verbal cortés negativa de pasado",
+          "meaning_detailed": "ませんでした es la forma cortés negativa de pasado de un verbo. Expresa que una acción no ocurrió.",
+          "formation": "Usar el mismo tema verbal que con ます y añadir ませんでした en lugar de ます.",
+          "formation_notes": [
+            "Se forma sustituyendo ます por ませんでした: 食べます → 食べませんでした, 行きます → 行きませんでした.",
+            "Para la forma negativa de pasado de los adjetivos-i se usa くなかったです (por ejemplo, 高くなかったです), no ませんでした. La forma ませんでした se usa solo con verbos."
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -25,19 +25,32 @@ class RoomDictionaryKanjiRepository @Inject constructor(
     }
 
     private fun DictionaryKanjiEntity.toDomain(): DictionaryKanji {
-        val spanish = spanishMeanings.split(LIST_SEPARATOR).firstOrNull(String::isNotBlank)
-        val english = englishMeanings.split(LIST_SEPARATOR).firstOrNull(String::isNotBlank)
+        val spanish = spanishMeanings.allMeaningsOrNull()
+        val english = englishMeanings.allMeaningsOrNull()
+        val meaningsByLocale = buildMap {
+            spanish?.let { put("es", it) }
+            english?.let { put("en", it) }
+        }
         return DictionaryKanji(
             character = character,
             onyomi = onyomi.withCommaSeparatedKanjiReadings(),
             kunyomi = kunyomi.withCommaSeparatedKanjiReadings(),
             meaning = spanish ?: english.orEmpty(),
             isEnglishFallback = spanish == null && english != null,
-            jlptLevel = jlptLevel.orEmpty()
+            jlptLevel = jlptLevel.orEmpty(),
+            meaningsByLocale = meaningsByLocale
         )
     }
 
+    private fun String.allMeaningsOrNull(): String? =
+        split(LIST_SEPARATOR)
+            .filter(String::isNotBlank)
+            .distinct()
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(MEANING_DISPLAY_SEPARATOR)
+
     private companion object {
         const val LIST_SEPARATOR = "\u001F"
+        const val MEANING_DISPLAY_SEPARATOR = "; "
     }
 }
