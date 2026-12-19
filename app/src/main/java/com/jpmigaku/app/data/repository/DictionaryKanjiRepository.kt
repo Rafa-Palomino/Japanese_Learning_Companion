@@ -8,6 +8,7 @@ import javax.inject.Inject
 
 interface DictionaryKanjiRepository {
     suspend fun search(query: String): List<DictionaryKanji>
+    suspend fun findByCharacters(characters: Set<String>): List<DictionaryKanji>
 }
 
 class RoomDictionaryKanjiRepository @Inject constructor(
@@ -23,6 +24,13 @@ class RoomDictionaryKanjiRepository @Inject constructor(
             .distinctBy { it.character }
             .map { it.toDomain() }
     }
+
+    override suspend fun findByCharacters(characters: Set<String>): List<DictionaryKanji> =
+        characters
+            .toList()
+            .chunked(MAX_QUERY_CHARACTERS)
+            .flatMap { dao.findByCharacters(it) }
+            .map { it.toDomain() }
 
     private fun DictionaryKanjiEntity.toDomain(): DictionaryKanji {
         val spanish = spanishMeanings.allMeaningsOrNull()
@@ -52,5 +60,6 @@ class RoomDictionaryKanjiRepository @Inject constructor(
     private companion object {
         const val LIST_SEPARATOR = "\u001F"
         const val MEANING_DISPLAY_SEPARATOR = "; "
+        const val MAX_QUERY_CHARACTERS = 900
     }
 }

@@ -19,6 +19,7 @@ import com.jpmigaku.app.domain.model.JapaneseNumber
 import com.jpmigaku.app.domain.model.NumberMagnitude
 import com.jpmigaku.app.domain.model.NumberQuizStatsSummary
 import com.jpmigaku.app.domain.model.StudyStatisticsCalculator
+import com.jpmigaku.app.domain.model.StudySuggestionRules
 import com.jpmigaku.app.domain.model.TopicStatisticsSummary
 import com.jpmigaku.app.domain.model.ConjugationFormOption
 import com.jpmigaku.app.domain.model.ConjugationQuizQuestion
@@ -116,6 +117,7 @@ class HomeViewModel @Inject constructor(
     private var dictionarySearchJob: Job? = null
     private var kanjiSearchJob: Job? = null
     private var dictionaryImportJob: Job? = null
+    private var suggestionJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -266,6 +268,7 @@ class HomeViewModel @Inject constructor(
                 quizEntry = null,
                 quizAnswer = "",
                 quizFeedback = null,
+                quizFeedbackWasCorrect = null,
                 quizCompleted = false,
                 quizCorrectAnswers = 0,
                 quizIncorrectAnswers = 0,
@@ -327,6 +330,7 @@ class HomeViewModel @Inject constructor(
                     quizEntry = nextEntry,
                     quizAnswer = "",
                     quizFeedback = null,
+                    quizFeedbackWasCorrect = null,
                     quizCompleted = nextEntry == null,
                     quizCorrectAnswers = 0,
                     quizIncorrectAnswers = 0,
@@ -357,6 +361,7 @@ class HomeViewModel @Inject constructor(
                 }.orEmpty(),
                 quizAnswer = "",
                 quizFeedback = null,
+                quizFeedbackWasCorrect = null,
                 quizCompleted = current == null,
                 quizCorrectAnswers = 0,
                 quizIncorrectAnswers = 0,
@@ -402,6 +407,7 @@ class HomeViewModel @Inject constructor(
                     quizConjugationQuestions = queue.drop(1),
                     quizAnswer = "",
                     quizFeedback = null,
+                    quizFeedbackWasCorrect = null,
                     quizCompleted = next == null,
                     quizCorrectAnswers = 0,
                     quizIncorrectAnswers = 0,
@@ -431,6 +437,7 @@ class HomeViewModel @Inject constructor(
                 quizKanjiQuestion = nextQuestion,
                 quizAnswer = "",
                 quizFeedback = null,
+                quizFeedbackWasCorrect = null,
                 quizCompleted = nextQuestion == null,
                 quizCorrectAnswers = 0,
                 quizIncorrectAnswers = 0,
@@ -1252,7 +1259,10 @@ class HomeViewModel @Inject constructor(
 
         if (!state.quizMode.isStudyMode() && answer.isBlank()) {
             _uiState.update {
-                it.copy(quizFeedback = appContext.getString(R.string.feedback_quiz_answer_required))
+                it.copy(
+                    quizFeedback = appContext.getString(R.string.feedback_quiz_answer_required),
+                    quizFeedbackWasCorrect = null
+                )
             }
             return
         }
@@ -1313,6 +1323,7 @@ class HomeViewModel @Inject constructor(
                         } else {
                             appContext.getString(R.string.feedback_quiz_expected_answer, expectedAnswer)
                         },
+                        quizFeedbackWasCorrect = isCorrect,
                         quizCompleted = nextQuestion == null,
                         quizCorrectAnswers = state.quizCorrectAnswers + if (isCorrect) 1 else 0,
                         quizIncorrectAnswers = state.quizIncorrectAnswers + if (isCorrect) 0 else 1,
@@ -1335,6 +1346,16 @@ class HomeViewModel @Inject constructor(
                         quizEntry = nextQuestion?.vocabularyEntry,
                         quizConjugationQuestion = nextQuestion,
                         quizConjugationQuestions = state.quizConjugationQuestions.drop(1),
+                        quizAnswer = "",
+                        quizFeedback = if (isCorrect) {
+                            appContext.getString(R.string.feedback_quiz_correct)
+                        } else {
+                            appContext.getString(
+                                R.string.feedback_quiz_expected_answer,
+                                expectedAnswer
+                            )
+                        },
+                        quizFeedbackWasCorrect = isCorrect,
                         quizQuestionsRemaining = if (nextQuestion == null) 0 else state.quizConjugationQuestions.size,
                         quizCompleted = nextQuestion == null,
                         quizOptions = if (state.quizMode == QuizMode.CONJUGATION_SELECTION) {
@@ -1374,6 +1395,7 @@ class HomeViewModel @Inject constructor(
                     } else {
                         appContext.getString(R.string.feedback_quiz_expected_answer, expectedAnswer)
                     },
+                    quizFeedbackWasCorrect = isCorrect,
                     quizCompleted = nextEntry == null,
                     quizCorrectAnswers = state.quizCorrectAnswers + if (isCorrect) 1 else 0,
                     quizIncorrectAnswers = state.quizIncorrectAnswers + if (isCorrect) 0 else 1,
@@ -1398,7 +1420,10 @@ class HomeViewModel @Inject constructor(
         }
         if (answer.isBlank()) {
             _uiState.update {
-                it.copy(quizFeedback = appContext.getString(R.string.feedback_quiz_answer_required))
+                it.copy(
+                    quizFeedback = appContext.getString(R.string.feedback_quiz_answer_required),
+                    quizFeedbackWasCorrect = null
+                )
             }
             return
         }
@@ -1457,6 +1482,7 @@ class HomeViewModel @Inject constructor(
                         expectedAnswer
                     )
                 },
+                quizFeedbackWasCorrect = isCorrect,
                 quizCompleted = nextNumber == null,
                 quizCorrectAnswers = state.quizCorrectAnswers + if (isCorrect == true) 1 else 0,
                 quizIncorrectAnswers = state.quizIncorrectAnswers + if (isCorrect == false) 1 else 0,
@@ -1632,6 +1658,7 @@ class HomeViewModel @Inject constructor(
                 feedback = null,
                 dictionaryQuery = "",
                 dictionaryResults = emptyList(),
+                dictionarySuggestions = emptyList(),
                 dictionaryKeysInDefaultDeck = emptySet(),
                 selectedDictionaryVocabulary = null,
                 addJlptLevel = "",
@@ -1639,6 +1666,7 @@ class HomeViewModel @Inject constructor(
             )
         }
         refreshDeckSelection(VOCABULARY_KIND, targetDeckId)
+        loadVocabularySuggestions()
     }
 
     private fun openKanjiSearch(targetDeckId: String? = null) {
@@ -1648,6 +1676,7 @@ class HomeViewModel @Inject constructor(
                 feedback = null,
                 kanjiQuery = "",
                 kanjiResults = emptyList(),
+                kanjiSuggestions = emptyList(),
                 kanjiKeysInDefaultDeck = emptySet(),
                 selectedDictionaryKanji = null,
                 addJlptLevel = "",
@@ -1655,6 +1684,154 @@ class HomeViewModel @Inject constructor(
             )
         }
         refreshDeckSelection(KANJI_KIND, targetDeckId)
+        loadKanjiSuggestions()
+    }
+
+    private fun loadKanjiSuggestions() {
+        suggestionJob?.cancel()
+        suggestionJob = viewModelScope.launch {
+            try {
+                val strongVocabulary = vocabularyRepository.getReviewStatistics(
+                    VOCABULARY_KIND,
+                    _uiState.value.appLanguage.languageTag
+                ).filter(StudySuggestionRules::qualifiesVocabularyForKanjiSuggestion)
+                val vocabularyCountsByKanji = strongVocabulary
+                    .asSequence()
+                    .flatMap { StudySuggestionRules.kanjiCharacters(it.label).asSequence() }
+                    .groupingBy { it }
+                    .eachCount()
+                val savedKanji = vocabularyRepository.getAll()
+                    .filter { it.kind == KANJI_KIND }
+                    .flatMap { StudySuggestionRules.kanjiCharacters(it.japanese) }
+                    .toSet()
+                val candidateCharacters = vocabularyCountsByKanji
+                    .filter { (character, count) ->
+                        count >= MINIMUM_WORDS_FOR_KANJI_SUGGESTION && character !in savedKanji
+                    }
+                    .keys
+                if (candidateCharacters.isEmpty()) {
+                    _uiState.update { state ->
+                        if (state.screen == HomeScreen.AddKanji) {
+                            state.copy(kanjiSuggestions = emptyList())
+                        } else {
+                            state
+                        }
+                    }
+                    return@launch
+                }
+
+                ensureDictionaryImport().join()
+                val dictionaryKanji = dictionaryKanjiRepository.findByCharacters(candidateCharacters)
+                    .associateBy(DictionaryKanji::character)
+                val suggestions = candidateCharacters
+                    .asSequence()
+                    .sortedWith(
+                        compareByDescending<String> { vocabularyCountsByKanji.getValue(it) }
+                            .thenBy { it }
+                    )
+                    .mapNotNull(dictionaryKanji::get)
+                    .take(MAX_SUGGESTION_COUNT)
+                    .toList()
+
+                _uiState.update { state ->
+                    if (state.screen == HomeScreen.AddKanji) {
+                        state.copy(kanjiSuggestions = suggestions)
+                    } else {
+                        state
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update { state ->
+                    if (state.screen == HomeScreen.AddKanji) {
+                        state.copy(
+                            feedback = appContext.getString(
+                                R.string.feedback_suggestions_error,
+                                error.message.orEmpty()
+                            )
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadVocabularySuggestions() {
+        suggestionJob?.cancel()
+        suggestionJob = viewModelScope.launch {
+            try {
+                val knownKanji = vocabularyRepository.getReviewStatistics(
+                    KANJI_KIND,
+                    _uiState.value.appLanguage.languageTag
+                ).asSequence()
+                    .filter(StudySuggestionRules::qualifiesKanjiForVocabularySuggestion)
+                    .flatMap { StudySuggestionRules.kanjiCharacters(it.label).asSequence() }
+                    .toSet()
+                if (knownKanji.isEmpty()) {
+                    _uiState.update { state ->
+                        if (state.screen == HomeScreen.AddVocabulary) {
+                            state.copy(dictionarySuggestions = emptyList())
+                        } else {
+                            state
+                        }
+                    }
+                    return@launch
+                }
+
+                ensureDictionaryImport().join()
+                val savedSequenceIds = vocabularyRepository.getAll()
+                    .filter { it.kind == VOCABULARY_KIND && it.sourceProvider == JM_DICT_PROVIDER }
+                    .map(VocabularyEntry::sourceKey)
+                    .toSet()
+                val suggestions = buildList {
+                    var offset = 0
+                    while (size < MAX_SUGGESTION_COUNT) {
+                        val page = dictionaryVocabularyRepository.findContainingAnyKanji(
+                            characters = knownKanji,
+                            limit = SUGGESTION_PAGE_SIZE,
+                            offset = offset
+                        )
+                        if (page.isEmpty()) break
+                        offset += page.size
+                        addAll(
+                            page.asSequence()
+                                .filterNot { it.sequenceId in savedSequenceIds }
+                                .filter {
+                                    StudySuggestionRules.isComposedOfKnownKanji(it, knownKanji)
+                                }
+                                .take(MAX_SUGGESTION_COUNT - size)
+                                .toList()
+                        )
+                    }
+                }
+
+                _uiState.update { state ->
+                    if (state.screen == HomeScreen.AddVocabulary) {
+                        state.copy(dictionarySuggestions = suggestions)
+                    } else {
+                        state
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update { state ->
+                    if (state.screen == HomeScreen.AddVocabulary) {
+                        state.copy(
+                            feedback = appContext.getString(
+                                R.string.feedback_suggestions_error,
+                                error.message.orEmpty()
+                            )
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
     }
 
     private fun refreshDeckSelection(kind: String, targetDeckId: String?) {
@@ -1789,6 +1966,10 @@ class HomeViewModel @Inject constructor(
     }
 
     private companion object {
+        const val MINIMUM_WORDS_FOR_KANJI_SUGGESTION = 3
+        const val MAX_SUGGESTION_COUNT = 20
+        const val SUGGESTION_PAGE_SIZE = 500
+        const val JM_DICT_PROVIDER = "jmdict"
         const val DEFAULT_VOCABULARY_DECK = "Vocabulario"
         const val DEFAULT_KANJI_DECK = "Kanji"
         const val VOCABULARY_KIND = "VOCABULARY"
@@ -1893,6 +2074,7 @@ data class HomeUiState(
     val quizEntry: VocabularyEntry? = null,
     val quizAnswer: String = "",
     val quizFeedback: String? = null,
+    val quizFeedbackWasCorrect: Boolean? = null,
     val quizCompleted: Boolean = false,
     val quizCorrectAnswers: Int = 0,
     val quizIncorrectAnswers: Int = 0,
@@ -1924,10 +2106,12 @@ data class HomeUiState(
     val searchResults: List<VocabularyEntry> = emptyList(),
     val dictionaryQuery: String = "",
     val dictionaryResults: List<DictionaryVocabulary> = emptyList(),
+    val dictionarySuggestions: List<DictionaryVocabulary> = emptyList(),
     val dictionaryKeysInDefaultDeck: Set<String> = emptySet(),
     val selectedDictionaryVocabulary: DictionaryVocabulary? = null,
     val kanjiQuery: String = "",
     val kanjiResults: List<DictionaryKanji> = emptyList(),
+    val kanjiSuggestions: List<DictionaryKanji> = emptyList(),
     val kanjiKeysInDefaultDeck: Set<String> = emptySet(),
     val selectedDictionaryKanji: DictionaryKanji? = null
 )

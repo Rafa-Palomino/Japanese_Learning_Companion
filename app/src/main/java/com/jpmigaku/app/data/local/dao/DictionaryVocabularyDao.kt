@@ -4,6 +4,8 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.jpmigaku.app.data.local.entity.DictionaryVocabularyEntity
 
 @Dao
@@ -86,4 +88,7 @@ interface DictionaryVocabularyDao {
         japanese: String,
         reading: String
     ): List<DictionaryVocabularyEntity>
+
+    @RawQuery
+    suspend fun findContainingAnyKanji(query: SupportSQLiteQuery): List<DictionaryVocabularyEntity>
 }

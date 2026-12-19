@@ -17,8 +17,8 @@ android {
         applicationId = "com.jpmigaku.app"
         minSdk = 32
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4.1 (beta)"
+        versionCode = 5
+        versionName = "0.4.2 (beta)"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

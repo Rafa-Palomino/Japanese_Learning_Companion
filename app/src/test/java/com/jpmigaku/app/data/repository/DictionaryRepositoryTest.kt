@@ -4,8 +4,10 @@ import com.jpmigaku.app.data.local.dao.DictionaryKanjiDao
 import com.jpmigaku.app.data.local.dao.DictionaryVocabularyDao
 import com.jpmigaku.app.data.local.entity.DictionaryKanjiEntity
 import com.jpmigaku.app.data.local.entity.DictionaryVocabularyEntity
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DictionaryRepositoryTest {
@@ -54,11 +56,38 @@ class DictionaryRepositoryTest {
         assertEquals("vida; nacer", entry.meaningFor("es"))
         assertEquals("life; birth", entry.meaningFor("en"))
     }
+
+    @Test
+    fun vocabularySuggestionsUseBoundKanjiPredicates() = runBlocking {
+        val dao = FakeDictionaryVocabularyDao(
+            DictionaryVocabularyEntity(
+                sequenceId = "1427900",
+                japanese = "張る",
+                reading = "はる",
+                romaji = "haru",
+                spanishGlosses = "pegar",
+                englishGlosses = "to paste",
+                partsOfSpeech = "v5r",
+                writtenForms = "張る"
+            )
+        )
+
+        val suggestions = RoomDictionaryVocabularyRepository(dao)
+            .findContainingAnyKanji(linkedSetOf("日", "本"), limit = 10)
+
+        assertEquals("張る", suggestions.single().japanese)
+        val query = dao.lastKanjiQuery?.sql.orEmpty()
+        assertTrue(query.contains("instr(japanese, ?) > 0"))
+        assertTrue(query.contains("ORDER BY sequenceId LIMIT ?"))
+        assertEquals(5, query.count { it == '?' })
+    }
 }
 
 private class FakeDictionaryVocabularyDao(
     private val entry: DictionaryVocabularyEntity
 ) : DictionaryVocabularyDao {
+    var lastKanjiQuery: SupportSQLiteQuery? = null
+
     override suspend fun insertAll(entries: List<DictionaryVocabularyEntity>) = Unit
     override suspend fun count(): Int = 1
     override suspend fun firstWrittenForms(): String = "張る\u001F貼る"
@@ -69,6 +98,12 @@ private class FakeDictionaryVocabularyDao(
         japanese: String,
         reading: String
     ): List<DictionaryVocabularyEntity> = listOf(entry)
+    override suspend fun findContainingAnyKanji(
+        query: SupportSQLiteQuery
+    ): List<DictionaryVocabularyEntity> {
+        lastKanjiQuery = query
+        return listOf(entry)
+    }
 }
 
 private class FakeDictionaryKanjiDao(
@@ -78,5 +113,7 @@ private class FakeDictionaryKanjiDao(
     override suspend fun count(): Int = 1
     override suspend fun deleteAll() = Unit
     override suspend fun findByCharacter(character: String): DictionaryKanjiEntity? = entry
+    override suspend fun findByCharacters(characters: List<String>): List<DictionaryKanjiEntity> =
+        listOf(entry)
     override suspend fun search(query: String): List<DictionaryKanjiEntity> = listOf(entry)
 }

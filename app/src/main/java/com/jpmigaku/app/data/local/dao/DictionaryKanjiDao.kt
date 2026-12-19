@@ -20,6 +20,9 @@ interface DictionaryKanjiDao {
     @Query("SELECT * FROM dictionary_kanji WHERE character = :character LIMIT 1")
     suspend fun findByCharacter(character: String): DictionaryKanjiEntity?
 
+    @Query("SELECT * FROM dictionary_kanji WHERE character IN (:characters) ORDER BY character")
+    suspend fun findByCharacters(characters: List<String>): List<DictionaryKanjiEntity>
+
     @Query(
         """
         SELECT * FROM dictionary_kanji

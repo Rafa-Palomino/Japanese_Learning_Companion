@@ -11,7 +11,7 @@ busca:
 - Evitar que los conceptos se olviden por falta de uso.
 - Poder organizar el conocimiento en decks para facilitar el estudio.
 
-El proyecto se encuentra actualmente en fase experimental (`0.4.1 (beta)`). La
+El proyecto se encuentra actualmente en fase experimental (`0.4.2 (beta)`). La
 implementación del repositorio es la fuente de verdad; las APIs, pantallas y
 algoritmos pueden cambiar durante el desarrollo.
 
@@ -36,6 +36,9 @@ propuesta.
 - Tarjetas personales y organización local en decks.
 - Quizzes de vocabulario, kanji, conjugación y números, además de modos de
   estudio sin evaluación donde están disponibles.
+- La respuesta de los quizzes se muestra 4 sp por encima del tamaño tipográfico
+  base: verde al acertar y rojo al fallar. Los checks de selección en los menús
+  son verdes.
 - Programación y priorización de revisiones pendientes.
 - Estadísticas por vocabulario, kanji, conjugación y números.
 - Datos lingüísticos integrados para utilizar la aplicación sin conexión.

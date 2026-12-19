@@ -51,13 +51,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +82,8 @@ import com.jpmigaku.app.presentation.viewmodel.StudyArea
 import com.jpmigaku.app.presentation.viewmodel.StatisticsTopic
 import com.jpmigaku.app.presentation.locale.AppLanguage
 import com.jpmigaku.app.domain.model.TopicStatisticsSummary
+
+private val FEEDBACK_GREEN = Color(0xFF2E7D32)
 
 private val JPMigakuColorScheme = lightColorScheme(
     primary = Color.Red,
@@ -203,7 +208,7 @@ private fun NumberQuizContent(
         else -> Unit
     }
     Spacer(modifier = Modifier.height(8.dp))
-    uiState.quizFeedback?.let { Text(it) }
+    QuizFeedback(uiState)
 }
 
 @Composable
@@ -264,10 +269,11 @@ fun JPMigakuHomeScreen(viewModel: HomeViewModel = hiltViewModel()) {
 private fun HomeContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiState, viewModel: HomeViewModel) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -281,7 +287,10 @@ private fun HomeContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiS
             )
             Text(
                 text = stringResource(R.string.home_title),
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
         RedButton(onClick = viewModel::onSettingsClicked) {
@@ -499,7 +508,9 @@ private fun AddKanjiContent(
                 .fillMaxWidth()
                 .weight(0.58f)
         ) {
-            if (uiState.kanjiResults.isNotEmpty()) {
+            val showSuggestions = uiState.kanjiQuery.isBlank()
+            val kanjiEntries = if (showSuggestions) uiState.kanjiSuggestions else uiState.kanjiResults
+            if (kanjiEntries.isNotEmpty()) {
                 val listState = rememberLazyListState()
                 LazyColumn(
                     state = listState,
@@ -508,16 +519,24 @@ private fun AddKanjiContent(
                         .drawVerticalScrollbar(listState),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(uiState.kanjiResults, key = { it.character }) { entry ->
+                    if (showSuggestions) {
+                        item {
+                            Text(
+                                stringResource(R.string.suggestions_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                    items(kanjiEntries, key = { it.character }) { entry ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { viewModel.onDictionaryKanjiSelected(entry) }
                                 .padding(vertical = 6.dp)
                         ) {
-                            Text(
-                                entry.character +
-                                    if (entry.character in uiState.kanjiKeysInDefaultDeck) " ✓" else "",
+                            CheckMarkedText(
+                                text = entry.character,
+                                checked = entry.character in uiState.kanjiKeysInDefaultDeck,
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(entry.meaningFor(uiState.appLanguage.languageTag).orEmpty())
@@ -624,7 +643,13 @@ private fun AddVocabularyContent(uiState: com.jpmigaku.app.presentation.viewmode
                 .fillMaxWidth()
                 .weight(0.58f)
         ) {
-            if (uiState.dictionaryResults.isNotEmpty()) {
+            val showSuggestions = uiState.dictionaryQuery.isBlank()
+            val vocabularyEntries = if (showSuggestions) {
+                uiState.dictionarySuggestions
+            } else {
+                uiState.dictionaryResults
+            }
+            if (vocabularyEntries.isNotEmpty()) {
                 val listState = rememberLazyListState()
                 LazyColumn(
                     state = listState,
@@ -633,16 +658,24 @@ private fun AddVocabularyContent(uiState: com.jpmigaku.app.presentation.viewmode
                         .drawVerticalScrollbar(listState),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(uiState.dictionaryResults, key = { it.sequenceId }) { entry ->
+                    if (showSuggestions) {
+                        item {
+                            Text(
+                                stringResource(R.string.suggestions_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                    items(vocabularyEntries, key = { it.sequenceId }) { entry ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { viewModel.onDictionaryVocabularySelected(entry) }
                                 .padding(vertical = 6.dp)
                         ) {
-                            Text(
-                                entry.displayJapanese +
-                                    if (entry.sequenceId in uiState.dictionaryKeysInDefaultDeck) " ✓" else "",
+                            CheckMarkedText(
+                                text = entry.displayJapanese,
+                                checked = entry.sequenceId in uiState.dictionaryKeysInDefaultDeck,
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
@@ -867,7 +900,7 @@ private fun DeckManagementContent(
         Spacer(modifier = Modifier.height(4.dp))
         RedButton(onClick = { viewModel.onDeckSelected(deck.id) }) {
             val name = displayedDeckName(deck.name, deck.kind)
-            Text(if (selected) "$name ✓" else name)
+            CheckMarkedText(name, checked = selected)
         }
     }
 
@@ -1037,14 +1070,14 @@ private fun ManagedEntryDeckSelector(
                 onClick = { viewModel.onDeckSelected(deck.id) },
                 enabled = !alreadyAdded
             ) {
-                Text(
-                    displayedDeckName(deck.name, deck.kind) +
-                        when {
-                            alreadyAdded -> " ✓"
-                            selected -> " +"
-                            else -> ""
-                        }
-                )
+                if (alreadyAdded) {
+                    CheckMarkedText(displayedDeckName(deck.name, deck.kind), checked = true)
+                } else {
+                    Text(
+                        displayedDeckName(deck.name, deck.kind) +
+                            if (selected) " +" else ""
+                    )
+                }
             }
         }
     }
@@ -1090,9 +1123,9 @@ private fun ConjugationSelectionContent(
                     items(uiState.conjugationForms, key = { it.selectionKey }) { form ->
                         val selected = form.selectionKey in uiState.selectedConjugationFormKeys
                         RedButton(onClick = { viewModel.onConjugationFormDetails(form) }) {
-                            Text(
-                                "${form.wordClass.localizedDisplayName()} - ${form.displayName}" +
-                                    if (selected) " ✓" else ""
+                            CheckMarkedText(
+                                text = "${form.wordClass.localizedDisplayName()} - ${form.displayName}",
+                                checked = selected
                             )
                         }
                     }
@@ -1172,10 +1205,7 @@ private fun NumberSelectionContent(
             NumberMagnitude.values().forEach { magnitude ->
                 val selected = magnitude == uiState.numberMagnitude
                 RedButton(onClick = { viewModel.onNumberMagnitudeSelected(magnitude) }) {
-                    Text(
-                        numberMagnitudeLabel(magnitude) +
-                            if (selected) " ✓" else ""
-                    )
+                    CheckMarkedText(numberMagnitudeLabel(magnitude), checked = selected)
                 }
             }
         }
@@ -1350,6 +1380,43 @@ private fun RedButton(
             disabledContentColor = Color.DarkGray
         ),
         content = content
+    )
+}
+
+@Composable
+private fun CheckMarkedText(
+    text: String,
+    checked: Boolean,
+    style: TextStyle? = null
+) {
+    Text(
+        text = buildAnnotatedString {
+            append(text)
+            if (checked) {
+                append(" ")
+                withStyle(SpanStyle(color = FEEDBACK_GREEN)) {
+                    append("✓")
+                }
+            }
+        },
+        style = style ?: LocalTextStyle.current
+    )
+}
+
+@Composable
+private fun QuizFeedback(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiState) {
+    val feedback = uiState.quizFeedback ?: return
+    val bodyStyle = LocalTextStyle.current
+    Text(
+        text = feedback,
+        style = bodyStyle.copy(
+            fontSize = (bodyStyle.fontSize.value + 4f).sp,
+            color = when (uiState.quizFeedbackWasCorrect) {
+                true -> FEEDBACK_GREEN
+                false -> Color.Red
+                null -> bodyStyle.color
+            }
+        )
     )
 }
 
@@ -1833,7 +1900,7 @@ private fun QuizContent(uiState: com.jpmigaku.app.presentation.viewmodel.HomeUiS
     }
 
     Spacer(modifier = Modifier.height(8.dp))
-    uiState.quizFeedback?.let { Text(it) }
+    QuizFeedback(uiState)
 }
 
 @Composable
